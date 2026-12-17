@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Arma el juego y StudioHuman uniendo los módulos en el orden de manifiesto.json.
+Uso:  python3 build.py        → escribe dist/index.html, dist/creator.html (HumanCreator) y dist/studio.html (redirige)
+      python3 build.py check  → además revisa la sintaxis de todo el JavaScript con node
+      python3 build.py check solo=dist/index.html,dist/completo.html → arma solo esos
+"""
+import json, os, re, subprocess, sys, tempfile
+B = os.path.dirname(os.path.abspath(__file__))
+man = json.load(open(os.path.join(B, 'manifiesto.json'), encoding='utf8'))
+os.makedirs(os.path.join(B, 'dist'), exist_ok=True)
+solo = [a[5:].split(',') for a in sys.argv if a.startswith('solo=')]
+for destino, partes in man.items():
+    if solo and destino not in solo[0]: continue
+    trozos = []
+    for p in partes:
+        t = open(os.path.join(B, p['archivo']), encoding='utf8').read()
+        s = ' ' * p.get('sangria', 0)
+        if s: t = '\n'.join(s + l if l else l for l in t.split('\n'))
+        trozos.append(t)
+    html = '\n'.join(trozos)
+    open(os.path.join(B, destino), 'w', encoding='utf8').write(html)
+    print(f'{destino}: {len(html):,} bytes, {len(partes)} módulos')
+    if 'check' in sys.argv:
+        for i, js in enumerate(re.findall(r'<script>(.*?)</script>', html, re.S)):
+            with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False, encoding='utf8') as f: f.write(js)
+            r = subprocess.run(['node', '--check', f.name], capture_output=True, text=True)
+            print(f'  script {i+1}: ' + ('sintaxis OK' if r.returncode == 0 else 'ERROR\n' + r.stderr[:800]))
+            os.unlink(f.name)

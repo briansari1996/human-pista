@@ -1,0 +1,795 @@
+{
+ "dist/index.html": [
+  {
+   "archivo": "creador/00-pagina.html"
+  },
+  {
+   "archivo": "compartido/maniqui.js"
+  },
+  {
+   "archivo": "creador/01-editor.js"
+  },
+  {
+   "archivo": "creador/99-cierre.html"
+  }
+ ],
+ "dist/pista.html": [
+  {
+   "archivo": "juego/00-cabecera.html"
+  },
+  {
+   "archivo": "juego/00b-estilos-historia.html"
+  },
+  {
+   "archivo": "juego/01-estilos.html"
+  },
+  {
+   "archivo": "juego/02-pantallas.html"
+  },
+  {
+   "archivo": "juego/03-nucleo.js"
+  },
+  {
+   "archivo": "juego/03p-pista-marca.js"
+  },
+  {
+   "archivo": "compartido/rostro-peinados.js"
+  },
+  {
+   "archivo": "compartido/puntos-libres.js"
+  },
+  {
+   "archivo": "compartido/detalle.js"
+  },
+  {
+   "archivo": "compartido/glb.js"
+  },
+  {
+   "archivo": "compartido/hora.js"
+  },
+  {
+   "archivo": "compartido/sonidos.js"
+  },
+  {
+   "archivo": "compartido/expresiones.js"
+  },
+  {
+   "archivo": "compartido/adornos.js"
+  },
+  {
+   "archivo": "compartido/cielo.js"
+  },
+  {
+   "archivo": "compartido/pulido3.js"
+  },
+  {
+   "archivo": "compartido/nino3d-mat.js"
+  },
+  {
+   "archivo": "juego/pista-on.js"
+  },
+  {
+   "archivo": "juego/04-mundo-grieta-bosque.js"
+  },
+  {
+   "archivo": "juego/05-mundo-objetos-semillas.js"
+  },
+  {
+   "archivo": "juego/05b-zonas.js"
+  },
+  {
+   "archivo": "juego/05c-mundo-vivo.js"
+  },
+  {
+   "archivo": "juego/05d-terreno.js"
+  },
+  {
+   "archivo": "juego/05e-flora.js"
+  },
+  {
+   "archivo": "juego/pista-off.js"
+  },
+  {
+   "archivo": "juego/06-nino-modelo.js"
+  },
+  {
+   "archivo": "juego/07-jugador-parkour.js"
+  },
+  {
+   "archivo": "juego/08-golpes-esquivas.js"
+  },
+  {
+   "archivo": "juego/09-entrada-camara.js"
+  },
+  {
+   "archivo": "juego/10-mascotas-navegacion-voces.js"
+  },
+  {
+   "archivo": "juego/11-mascotas-animo.js"
+  },
+  {
+   "archivo": "juego/12-mascotas-ordenes.js"
+  },
+  {
+   "archivo": "juego/13-mascotas-niveles.js"
+  },
+  {
+   "archivo": "juego/pista-on.js"
+  },
+  {
+   "archivo": "juego/14-mascotas-mundo.js"
+  },
+  {
+   "archivo": "juego/pista-off.js"
+  },
+  {
+   "archivo": "juego/15-ave-y-cuerpo-mascotas.js"
+  },
+  {
+   "archivo": "juego/16-ruta-fases-simulacion.js"
+  },
+  {
+   "archivo": "juego/17-nino-animacion.js"
+  },
+  {
+   "archivo": "juego/17b-motor-animacion.js"
+  },
+  {
+   "archivo": "juego/18-ajustes.js"
+  },
+  {
+   "archivo": "juego/pista-on.js"
+  },
+  {
+   "archivo": "juego/19-combate-nucleo-y-arena.js"
+  },
+  {
+   "archivo": "juego/20-afinado-golpes-y-taller.js"
+  },
+  {
+   "archivo": "juego/pista-off.js"
+  },
+  {
+   "archivo": "juego/21-campos-de-ajuste-y-editor.js"
+  },
+  {
+   "archivo": "juego/pista-on.js"
+  },
+  {
+   "archivo": "juego/22-historia-base.js"
+  },
+  {
+   "archivo": "juego/pista-off.js"
+  },
+  {
+   "archivo": "juego/23-lobo3d-rig.js"
+  },
+  {
+   "archivo": "juego/pista-on.js"
+  },
+  {
+   "archivo": "juego/24-rastro-sombras-sonido-objetos.js"
+  },
+  {
+   "archivo": "juego/25-prologo-cachorro-camara.js"
+  },
+  {
+   "archivo": "juego/pista-off.js"
+  },
+  {
+   "archivo": "juego/26-confianza-vinculo-mundo-vivo.js"
+  },
+  {
+   "archivo": "juego/27-lobo-cuerpo-control.js"
+  },
+  {
+   "archivo": "juego/27b-lobo-parkour.js"
+  },
+  {
+   "archivo": "juego/pista-on.js"
+  },
+  {
+   "archivo": "juego/28-combate-sombras.js"
+  },
+  {
+   "archivo": "juego/29-focos-fauna.js"
+  },
+  {
+   "archivo": "juego/29z-pista-historia.js"
+  },
+  {
+   "archivo": "juego/30-el-llamado-andar-animal.js"
+  },
+  {
+   "archivo": "juego/pista-off.js"
+  },
+  {
+   "archivo": "juego/31-studio-puente.js"
+  },
+  {
+   "archivo": "juego/32-studio-forma-mundo-cambio.js"
+  },
+  {
+   "archivo": "compartido/accesorios.js"
+  },
+  {
+   "archivo": "juego/33-control-diagnostico-calidad.js"
+  },
+  {
+   "archivo": "juego/33b-visual-plus.js"
+  },
+  {
+   "archivo": "juego/33c-mundo-vivo-tick.js"
+  },
+  {
+   "archivo": "juego/33d-agua-tick.js"
+  },
+  {
+   "archivo": "juego/33e-editar-en-vivo.js"
+  },
+  {
+   "archivo": "juego/33f-rendimiento.js"
+  },
+  {
+   "archivo": "juego/pista-on.js"
+  },
+  {
+   "archivo": "juego/33g-historia.js"
+  },
+  {
+   "archivo": "juego/33h-misiones.js"
+  },
+  {
+   "archivo": "juego/33i-retos-pruebas.js"
+  },
+  {
+   "archivo": "juego/pista-off.js"
+  },
+  {
+   "archivo": "juego/33j-mapa.js"
+  },
+  {
+   "archivo": "juego/33k-animacion.js"
+  },
+  {
+   "archivo": "juego/33l-personaje.js"
+  },
+  {
+   "archivo": "juego/33m-cielo-particulas.js"
+  },
+  {
+   "archivo": "juego/33n-pulido3.js"
+  },
+  {
+   "archivo": "juego/33p-nino3d.js"
+  },
+  {
+   "archivo": "juego/33q-laboratorio.js"
+  },
+  {
+   "archivo": "juego/33r-parkour-fluido.js"
+  },
+  {
+   "archivo": "juego/33s-camara.js"
+  },
+  {
+   "archivo": "juego/33t-ninja.js"
+  },
+  {
+   "archivo": "juego/33o-compartir.js"
+  },
+  {
+   "archivo": "juego/35-pista.js"
+  },
+  {
+   "archivo": "compartido/maniqui.js"
+  },
+  {
+   "archivo": "juego/35b-maniqui.js"
+  },
+  {
+   "archivo": "juego/35c-creator.js"
+  },
+  {
+   "archivo": "juego/35d-fisicas.js"
+  },
+  {
+   "archivo": "juego/35e-quien.js"
+  },
+  {
+   "archivo": "juego/36-vida.js"
+  },
+  {
+   "archivo": "juego/37-rutas.js"
+  },
+  {
+   "archivo": "juego/38-gancho.js"
+  },
+  {
+   "archivo": "juego/39-lobo-combo.js"
+  },
+  {
+   "archivo": "juego/40-acrobacias.js"
+  },
+  {
+   "archivo": "juego/41-arana.js"
+  },
+  {
+   "archivo": "juego/42-sala.js"
+  },
+  {
+   "archivo": "juego/43-escenario1.js"
+  },
+  {
+   "archivo": "juego/44-peso.js"
+  },
+  {
+   "archivo": "juego/45-fisica.js"
+  },
+  {
+   "archivo": "juego/46-vida-arbol.js"
+  },
+  {
+   "archivo": "juego/47-clima.js"
+  },
+  {
+   "archivo": "juego/48-suelo-sonido.js"
+  },
+  {
+   "archivo": "juego/49-vida2.js"
+  },
+  {
+   "archivo": "juego/50-juegos-poderes.js"
+  },
+  {
+   "archivo": "juego/51-bosque.js"
+  },
+  {
+   "archivo": "juego/52-marcha-viva.js"
+  },
+  {
+   "archivo": "juego/53-lobo-compania.js"
+  },
+  {
+   "archivo": "juego/54-claro.js"
+  },
+  {
+   "archivo": "juego/34-fin.js"
+  },
+  {
+   "archivo": "juego/99-cierre.html"
+  }
+ ],
+ "dist/completo.html": [
+  {
+   "archivo": "juego/00-cabecera.html"
+  },
+  {
+   "archivo": "juego/00b-estilos-historia.html"
+  },
+  {
+   "archivo": "juego/01-estilos.html"
+  },
+  {
+   "archivo": "juego/02-pantallas.html"
+  },
+  {
+   "archivo": "juego/03-nucleo.js"
+  },
+  {
+   "archivo": "compartido/rostro-peinados.js"
+  },
+  {
+   "archivo": "compartido/puntos-libres.js"
+  },
+  {
+   "archivo": "compartido/detalle.js"
+  },
+  {
+   "archivo": "compartido/glb.js"
+  },
+  {
+   "archivo": "compartido/hora.js"
+  },
+  {
+   "archivo": "compartido/sonidos.js"
+  },
+  {
+   "archivo": "compartido/expresiones.js"
+  },
+  {
+   "archivo": "compartido/adornos.js"
+  },
+  {
+   "archivo": "compartido/cielo.js"
+  },
+  {
+   "archivo": "compartido/pulido3.js"
+  },
+  {
+   "archivo": "compartido/nino3d-mat.js"
+  },
+  {
+   "archivo": "juego/04-mundo-grieta-bosque.js"
+  },
+  {
+   "archivo": "juego/05-mundo-objetos-semillas.js"
+  },
+  {
+   "archivo": "juego/05b-zonas.js"
+  },
+  {
+   "archivo": "juego/05c-mundo-vivo.js"
+  },
+  {
+   "archivo": "juego/05d-terreno.js"
+  },
+  {
+   "archivo": "juego/05e-flora.js"
+  },
+  {
+   "archivo": "juego/06-nino-modelo.js"
+  },
+  {
+   "archivo": "juego/07-jugador-parkour.js"
+  },
+  {
+   "archivo": "juego/08-golpes-esquivas.js"
+  },
+  {
+   "archivo": "juego/09-entrada-camara.js"
+  },
+  {
+   "archivo": "juego/10-mascotas-navegacion-voces.js"
+  },
+  {
+   "archivo": "juego/11-mascotas-animo.js"
+  },
+  {
+   "archivo": "juego/12-mascotas-ordenes.js"
+  },
+  {
+   "archivo": "juego/13-mascotas-niveles.js"
+  },
+  {
+   "archivo": "juego/14-mascotas-mundo.js"
+  },
+  {
+   "archivo": "juego/15-ave-y-cuerpo-mascotas.js"
+  },
+  {
+   "archivo": "juego/16-ruta-fases-simulacion.js"
+  },
+  {
+   "archivo": "juego/17-nino-animacion.js"
+  },
+  {
+   "archivo": "juego/17b-motor-animacion.js"
+  },
+  {
+   "archivo": "juego/18-ajustes.js"
+  },
+  {
+   "archivo": "juego/19-combate-nucleo-y-arena.js"
+  },
+  {
+   "archivo": "juego/20-afinado-golpes-y-taller.js"
+  },
+  {
+   "archivo": "juego/21-campos-de-ajuste-y-editor.js"
+  },
+  {
+   "archivo": "juego/22-historia-base.js"
+  },
+  {
+   "archivo": "compartido/lobo3d-datos.js",
+   "sangria": 2
+  },
+  {
+   "archivo": "juego/23-lobo3d-rig.js"
+  },
+  {
+   "archivo": "juego/24-rastro-sombras-sonido-objetos.js"
+  },
+  {
+   "archivo": "juego/25-prologo-cachorro-camara.js"
+  },
+  {
+   "archivo": "juego/26-confianza-vinculo-mundo-vivo.js"
+  },
+  {
+   "archivo": "juego/27-lobo-cuerpo-control.js"
+  },
+  {
+   "archivo": "juego/27b-lobo-parkour.js"
+  },
+  {
+   "archivo": "juego/28-combate-sombras.js"
+  },
+  {
+   "archivo": "juego/29-focos-fauna.js"
+  },
+  {
+   "archivo": "juego/30-el-llamado-andar-animal.js"
+  },
+  {
+   "archivo": "juego/31-studio-puente.js"
+  },
+  {
+   "archivo": "juego/32-studio-forma-mundo-cambio.js"
+  },
+  {
+   "archivo": "compartido/accesorios.js"
+  },
+  {
+   "archivo": "juego/33-control-diagnostico-calidad.js"
+  },
+  {
+   "archivo": "juego/33b-visual-plus.js"
+  },
+  {
+   "archivo": "juego/33c-mundo-vivo-tick.js"
+  },
+  {
+   "archivo": "juego/33d-agua-tick.js"
+  },
+  {
+   "archivo": "juego/33e-editar-en-vivo.js"
+  },
+  {
+   "archivo": "juego/33f-rendimiento.js"
+  },
+  {
+   "archivo": "juego/33g-historia.js"
+  },
+  {
+   "archivo": "juego/33h-misiones.js"
+  },
+  {
+   "archivo": "juego/33i-retos-pruebas.js"
+  },
+  {
+   "archivo": "juego/33j-mapa.js"
+  },
+  {
+   "archivo": "juego/33k-animacion.js"
+  },
+  {
+   "archivo": "juego/33l-personaje.js"
+  },
+  {
+   "archivo": "juego/33m-cielo-particulas.js"
+  },
+  {
+   "archivo": "juego/33n-pulido3.js"
+  },
+  {
+   "archivo": "juego/33p-nino3d-datos.js"
+  },
+  {
+   "archivo": "juego/33p-nino3d.js"
+  },
+  {
+   "archivo": "juego/33q-laboratorio.js"
+  },
+  {
+   "archivo": "juego/33r-parkour-fluido.js"
+  },
+  {
+   "archivo": "juego/33s-camara.js"
+  },
+  {
+   "archivo": "juego/33t-ninja.js"
+  },
+  {
+   "archivo": "juego/33o-compartir.js"
+  },
+  {
+   "archivo": "juego/34-fin.js"
+  },
+  {
+   "archivo": "juego/99-cierre.html"
+  }
+ ],
+ "dist/creator-antiguo.html": [
+  {
+   "archivo": "studio/00-cabecera.html"
+  },
+  {
+   "archivo": "studio/01-estilos.html"
+  },
+  {
+   "archivo": "studio/02-pantalla.html"
+  },
+  {
+   "archivo": "studio/03-A-base.js"
+  },
+  {
+   "archivo": "compartido/rostro-peinados.js"
+  },
+  {
+   "archivo": "compartido/puntos-libres.js"
+  },
+  {
+   "archivo": "compartido/detalle.js"
+  },
+  {
+   "archivo": "compartido/glb.js"
+  },
+  {
+   "archivo": "compartido/hora.js"
+  },
+  {
+   "archivo": "compartido/sonidos.js"
+  },
+  {
+   "archivo": "compartido/expresiones.js"
+  },
+  {
+   "archivo": "compartido/adornos.js"
+  },
+  {
+   "archivo": "compartido/cielo.js"
+  },
+  {
+   "archivo": "compartido/pulido3.js"
+  },
+  {
+   "archivo": "compartido/nino3d-mat.js"
+  },
+  {
+   "archivo": "studio/04-A-animaciones-articulaciones.js"
+  },
+  {
+   "archivo": "studio/05-A-fotogramas-paquete-nube.js"
+  },
+  {
+   "archivo": "compartido/accesorios.js"
+  },
+  {
+   "archivo": "compartido/lobo3d-datos.js"
+  },
+  {
+   "archivo": "studio/06-B-lobo3d.js"
+  },
+  {
+   "archivo": "studio/07-B-escena-personajes.js"
+  },
+  {
+   "archivo": "studio/08-B-camara-puntos.js"
+  },
+  {
+   "archivo": "studio/09-C-poses-valores-interfaz.js"
+  },
+  {
+   "archivo": "studio/10-C-pestanas.js"
+  },
+  {
+   "archivo": "studio/11-C-eventos-linea-tiempo-bucle.js"
+  },
+  {
+   "archivo": "studio/12-D-mundo.js"
+  },
+  {
+   "archivo": "studio/13-E-control-juego.js"
+  },
+  {
+   "archivo": "studio/14-E-pidele-a-claude.js"
+  },
+  {
+   "archivo": "studio/15-F-sonido-caracter-herramientas.js"
+  },
+  {
+   "archivo": "studio/16-G-v5-visual-bosque-fauna-focos.js"
+  },
+  {
+   "archivo": "studio/17-studio8-lobo-fases-flora-fauna.js"
+  },
+  {
+   "archivo": "studio/17b-studio10-tanda1.js"
+  },
+  {
+   "archivo": "studio/17c-studio11-tanda2.js"
+  },
+  {
+   "archivo": "studio/17d-studio12-tanda3.js"
+  },
+  {
+   "archivo": "studio/17e-studio13-tanda4.js"
+  },
+  {
+   "archivo": "studio/17f-studio14-tanda5.js"
+  },
+  {
+   "archivo": "studio/17g-studio15-tanda6.js"
+  },
+  {
+   "archivo": "studio/18a-creator-hc1.js"
+  },
+  {
+   "archivo": "studio/18b-creator-hc2.js"
+  },
+  {
+   "archivo": "studio/18c-creator-hc3.js"
+  },
+  {
+   "archivo": "studio/18d-creator-hc4.js"
+  },
+  {
+   "archivo": "studio/18e-creator-hc5.js"
+  },
+  {
+   "archivo": "studio/18f-creator-hc6.js"
+  },
+  {
+   "archivo": "studio/18g-creator-hc7.js"
+  },
+  {
+   "archivo": "studio/18h-creator-hc8.js"
+  },
+  {
+   "archivo": "studio/18i-creator-hc9.js"
+  },
+  {
+   "archivo": "studio/18j-creator-hc10.js"
+  },
+  {
+   "archivo": "studio/18k-creator-hc11.js"
+  },
+  {
+   "archivo": "studio/18l-creator-hc12.js"
+  },
+  {
+   "archivo": "studio/18m-creator-hc13.js"
+  },
+  {
+   "archivo": "studio/18n-creator-hc14.js"
+  },
+  {
+   "archivo": "studio/18o-creator-hc15.js"
+  },
+  {
+   "archivo": "studio/18p-laboratorio.js"
+  },
+  {
+   "archivo": "studio/18q-escenarios.js"
+  },
+  {
+   "archivo": "studio/18r-esqueleto.js"
+  },
+  {
+   "archivo": "studio/18s-nino3d.js"
+  },
+  {
+   "archivo": "studio/18t-camara-segura.js"
+  },
+  {
+   "archivo": "studio/18u-calce.js"
+  },
+  {
+   "archivo": "studio/18v-modo-movimiento.js"
+  },
+  {
+   "archivo": "compartido/maniqui.js"
+  },
+  {
+   "archivo": "studio/18w-maniqui.js"
+  },
+  {
+   "archivo": "studio/18-arranque.js"
+  },
+  {
+   "archivo": "studio/99-cierre.html"
+  }
+ ],
+ "dist/creator.html": [
+  {
+   "archivo": "studio/creator-nuevo.html"
+  }
+ ],
+ "dist/studio.html": [
+  {
+   "archivo": "studio/redirige.html"
+  }
+ ]
+}

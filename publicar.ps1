@@ -1,0 +1,15 @@
+# Sube una versión nueva de Human · Pista al celular.
+# Uso:  .\publicar.ps1 "lo que cambió"            (parche: 1.0.0 -> 1.0.1)
+#       .\publicar.ps1 "lo que cambió" menor      (1.0.3 -> 1.1.0)
+#       .\publicar.ps1 "lo que cambió" mayor      (1.4.2 -> 2.0.0)
+param([string]$Nota = "", [string]$Tipo = "parche")
+$ErrorActionPreference = "Stop"
+Set-Location $PSScriptRoot
+$py = "C:\Users\sari\AppData\Local\Programs\Python\Python313\python.exe"
+& $py herramientas\armar_app.py $Tipo -n $Nota
+if ($LASTEXITCODE -ne 0) { throw "Falló el armado" }
+$ver = (Get-Content versiones.json -Raw | ConvertFrom-Json).actual
+git add -A
+git commit -m "Versión $ver - $Nota"
+git push
+Write-Host "Versión $ver subida. El celular la ofrecerá al abrir la app (o en unos minutos)."

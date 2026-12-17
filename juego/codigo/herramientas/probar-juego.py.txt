@@ -1,0 +1,28 @@
+# Prueba el juego en Chrome sin pantalla: intro, Despertar, caminar y saltar; guarda capturas p1-p3.png y muestra errores.
+# Uso: python3 herramientas/probar-juego.py dist/index.html /ruta/three.min.js
+import asyncio, sys
+from playwright.async_api import async_playwright
+GAME=sys.argv[1]; THREE=sys.argv[2]   # three.min.js r149: git clone --depth 1 --branch r149 --filter=blob:none --sparse https://github.com/mrdoob/three.js ; git sparse-checkout set build
+async def main():
+    async with async_playwright() as p:
+        b=await p.chromium.launch(args=['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])
+        pg=await b.new_page(viewport={'width':900,'height':700}); logs=[]
+        pg.on('console',lambda m: logs.append(f'[{m.type}] {m.text}'[:400]) if 'GL Driver' not in m.text and 'Failed to load' not in m.text else None)
+        pg.on('pageerror',lambda e: logs.append(f'[pageerror] {e}'[:600]))
+        async def route(r):
+            u=r.request.url
+            if 'three' in u and u.endswith('.js'): await r.fulfill(path=THREE,content_type='application/javascript')
+            elif u.startswith('http://game.test/'): await r.fulfill(path=GAME,content_type='text/html')
+            else: await r.abort()
+        await pg.route('**/*',route)
+        await pg.add_init_script("self.__errs=[];window.addEventListener('error',e=>self.__errs.push(String(e.message)));")
+        await pg.goto('http://game.test/index.html'); await pg.wait_for_timeout(2500)
+        await pg.click('#stStart'); await pg.wait_for_timeout(1500)
+        await pg.screenshot(path='p1.png')
+        await pg.keyboard.down('w'); await pg.wait_for_timeout(3000); await pg.screenshot(path='p2.png')
+        await pg.keyboard.press('Space'); await pg.wait_for_timeout(400); await pg.screenshot(path='p3.png'); await pg.wait_for_timeout(1500); await pg.keyboard.up('w')
+        await pg.wait_for_timeout(500)
+        print('errs:', await pg.evaluate('self.__errs'))
+        print('\n'.join(logs[:30]))
+        await b.close()
+asyncio.run(main())

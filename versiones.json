@@ -1,0 +1,15 @@
+{
+  "actual": "1.0.1",
+  "historial": [
+    {
+      "version": "1.0.1",
+      "fecha": "2026-12-17 01:34",
+      "nota": "Aviso de actualizacion probado"
+    },
+    {
+      "version": "1.0.0",
+      "fecha": "2026-12-17 01:26",
+      "nota": "Primera versión instalable"
+    }
+  ]
+}

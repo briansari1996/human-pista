@@ -1,0 +1,64 @@
+
+<div id="appAviso" hidden><span id="appAvisoTxt"></span><button id="appAvisoSi" type="button">Actualizar</button><button id="appAvisoNo" type="button" aria-label="Más tarde">✕</button></div>
+<div id="appVer">v__VERSION__</div>
+<style>
+#appAviso{position:fixed;z-index:99999;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:8px 8px 8px 16px;border-radius:999px;background:#0c0e22ee;color:#fff3c4;font:600 15px system-ui,sans-serif;box-shadow:0 4px 20px #0008;border:1px solid #ffd27a66}
+#appAviso[hidden]{display:none}
+#appAviso button{font:700 15px system-ui,sans-serif;border:0;border-radius:999px;min-height:40px;padding:0 16px;cursor:pointer}
+#appAvisoSi{background:#ffd27a;color:#1a1408}
+#appAvisoNo{background:transparent;color:#fff3c4;padding:0 10px}
+#appVer{position:fixed;z-index:9;right:calc(6px + env(safe-area-inset-right,0px));bottom:calc(2px + env(safe-area-inset-bottom,0px));font:11px system-ui,sans-serif;color:#fff8;pointer-events:none;text-shadow:0 1px 2px #000}
+</style>
+<script>
+{
+  const VER = '__VERSION__';
+  const aviso = document.getElementById('appAviso');
+  const txt = document.getElementById('appAvisoTxt');
+  let reg = null, recargando = false;
+  const mostrar = (v, nota) => {
+    txt.textContent = 'Nueva versión ' + (v || '') + (nota ? ' · ' + nota : '');
+    aviso.hidden = false;
+  };
+  document.getElementById('appAvisoNo').onclick = () => { aviso.hidden = true; };
+  document.getElementById('appAvisoSi').onclick = () => {
+    aviso.hidden = true;
+    if (reg && reg.waiting) reg.waiting.postMessage('actualizar');
+    else location.reload();
+  };
+  const revisar = async () => {
+    try {
+      const r = await fetch('version.json', { cache: 'no-store' });
+      const j = await r.json();
+      if (j.version && j.version !== VER) {
+        if (reg) await reg.update();
+        if (reg && (reg.waiting || reg.installing)) {
+          const nuevo = reg.waiting || reg.installing;
+          const listo = () => mostrar(j.version, j.nota);
+          if (reg.waiting) listo(); else nuevo.addEventListener('statechange', () => { if (nuevo.state === 'installed') listo(); });
+        } else mostrar(j.version, j.nota);
+      }
+    } catch (e) {}
+  };
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').then(r => {
+      reg = r;
+      if (r.waiting && navigator.serviceWorker.controller) mostrar('', '');
+      r.addEventListener('updatefound', () => {
+        const n = r.installing;
+        n && n.addEventListener('statechange', () => {
+          if (n.state === 'installed' && navigator.serviceWorker.controller) revisar();
+        });
+      });
+      revisar();
+    }).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (recargando) return;
+      recargando = true;
+      location.reload();
+    });
+  }
+  setInterval(revisar, 20 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) revisar(); });
+  self.HM_APP = { version: VER, revisar };
+}
+</script>

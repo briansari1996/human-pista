@@ -1,0 +1,20 @@
+{
+  "name": "Human · Pista",
+  "short_name": "Human",
+  "description": "Un niño y su lobo en el Claro de los elementos: viento, tierra, fuego, agua y el poder espiritual.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#0c0e22",
+  "theme_color": "#0c0e22",
+  "lang": "es",
+  "categories": ["games"],
+  "icons": [
+    { "src": "iconos/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/icono-mascara-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

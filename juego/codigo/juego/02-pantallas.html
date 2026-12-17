@@ -1,0 +1,168 @@
+
+<canvas id="c" tabindex="0" aria-label="Human, Parte 1: La Grieta"></canvas>
+<canvas id="fx2" aria-hidden="true"></canvas>
+<div id="stVig"></div><div id="stBondV"></div><div id="stSpeed"></div><div id="stHurt"></div><div id="stFlash"></div><div id="stFade"></div>
+<div id="stMark" hidden><span id="stArw"></span><span class="dia"></span><span id="stMarkD"></span></div>
+<div id="stSay" aria-live="polite"></div>
+<div id="stPrompt" hidden><kbd>Enter</kbd><span id="stPromptT"></span></div>
+<div class="tbtn" id="bAct" hidden role="button"></div>
+<div class="stcard" id="stIntro">
+  <div class="in">
+    <h1>HUMAN</h1>
+    <div class="sub2">Zona 1 · Ciudad A · Prólogo</div>
+    <p>Hubo un tiempo en que la humanidad dejó de escuchar al espíritu. Las pantallas lo llenaron todo, la conexión se apagó, y la sombra se quedó con el mundo.</p>
+    <p>Pasaron muchos años. La tecnología murió y la naturaleza cubrió las ciudades. Las personas y los animales que quedaron se volvieron sombras que vagan sin recordar quiénes eran.</p>
+    <p>Pero en algún lugar, en una grieta pequeña de la tierra, todavía late la última luz del Todo. Y algo, o alguien, está empezando a oírla.</p>
+    <button class="btn go" id="stStart" type="button">Despertar</button>
+    <button class="btn hmst" id="stStudio" type="button">✦ HumanCreator · crea tu personaje, sus movimientos y el mundo</button>
+    <button class="btn" id="stSkip" type="button" hidden>Saltar el prólogo</button>
+    <div class="ctl">Celular: izquierda mover · derecha girar la cámara<br>PC: WASD mover · Espacio saltar · F embestir · arrastra el mouse para mirar</div>
+  </div>
+</div>
+<div class="stcard" id="stEnd" hidden>
+  <div class="in">
+    <h1>HUMAN</h1>
+    <div class="sub2">Fin de la Parte 1</div>
+    <p>La luz se expande desde la Grieta. Por primera vez en años, el mundo empieza a recordar lo que era.</p>
+    <div class="stats" id="stStats"></div>
+    <button class="btn go" id="stAgain" type="button">Jugar otra vez</button>
+  </div>
+</div>
+<div id="stRead" hidden role="dialog" aria-label="Eco del pasado"><div class="k">Eco del pasado</div><p id="stReadT"></p><button class="btn" id="stReadX" type="button">Seguir</button></div>
+
+
+<div class="hud tl">
+  <div class="brand">Human<small>Zona 1 · Ciudad A</small></div>
+  <div class="stobj" id="stObj" hidden></div>
+  <div id="stPup" hidden></div>
+  <div class="state" id="state">Quieto</div>
+  <div class="xp"><div class="xp-top"><span id="xpLvl">Nv 1</span><span id="xpNum">0 / 150</span></div><div class="xp-bar"><i id="xpFill"></i></div><div class="xp-pop" id="xpPop"></div></div>
+  <div class="spirit" id="spirit"><div class="xp-top"><span>Energía del todo</span><span id="enNum">0 / 100</span></div><div class="xp-bar"><i id="enFill"></i></div></div>
+  <div class="meter" id="hpM" hidden><div class="mtop"><b>Vida</b><span id="hpNum">100 / 100</span></div><div class="xp-bar"><i id="hpFill"></i></div></div>
+  <div class="foc" id="focM" hidden><b>Foco</b><span class="pip"><i></i></span><span class="pip"><i></i></span><span class="pip"><i></i></span></div>
+  <div class="sub" id="arenaInfo"></div>
+  <div class="tools">
+  <button class="btn hmst" id="bHmStudio2" type="button">✦ Creator</button>
+  <button class="btn" id="bTune" type="button" aria-expanded="false">Ajustes</button>
+  <button class="btn" id="bProg" type="button" aria-expanded="false">Progreso</button>
+  <button class="btn" id="bPets" type="button" aria-expanded="false">Mascotas</button>
+  <button class="btn" id="bMoves" type="button" aria-expanded="false" hidden>Combate</button>
+  <button class="btn" id="bSwap" type="button" hidden>Ser el lobo</button>
+</div>
+</div>
+<div class="hud tr">
+  <div class="timer" id="timer">00:00.00</div>
+  <div class="sub" id="best">Mejor: —</div>
+  <div class="orbs" id="orbs"></div>
+  <div class="sub" id="stEco" hidden>Ecos <b id="stEcoN">0</b>/5</div>
+  <div class="sub" id="stFu" hidden>Foco <b id="stFuL">1/3 · Nv 0</b> · orbes <b id="stFuO">0</b></div>
+  <div class="xp stluz" id="stLuzM" hidden><div class="xp-top"><span>Luz interior</span><span id="stLuzN">100 / 100</span></div><div class="xp-bar"><i id="stLuzF"></i></div></div>
+  <div class="stbond" id="stBond" hidden><div class="bt-top"><span>Vínculo · <b id="stBondS">Firme</b></span><span id="stBondN"></span></div><div class="bt-bar"><i id="stBondF"></i></div></div>
+  <div class="sttrust" id="stTrust" hidden><div class="bt-top"><span>Confianza</span><b id="stTrustS">Desconfía</b></div><div class="bt-bar"><i id="stTrustF"></i><u style="left:35%"></u><u style="left:75%"></u></div><div class="tip" id="stTrustT"></div></div>
+</div>
+<div class="hud hint" id="hint">
+  <b>WASD</b> moverse · <b>Espacio</b> saltar (mantén quieto para cargar) · <b>Shift</b>/<b>C</b> deslizar corriendo o esquivar · <b>E</b> acariciar mascota · <b>M</b> meditar<br>
+  <b>F</b> golpe con el palo (la cadena crece con el nivel de Bastón; remata a las sombras quebradas) · <b>Espacio</b> dos veces: truco (con dirección cambia) · esquiva al lado + salto: voltereta lateral<br>
+  <b>1–9</b> órdenes a las mascotas · <b>Tab</b> a quién · <b>T</b> lanzar la pelota (mantén)<br>
+  <b>O</b> olfato del lobo · <b>L</b> aullar con él · <b>P</b> llevar al cachorro en los hombros<br>
+  <b>Ctrl</b> caminar · <b>Z</b> trote / correr · cerca de un enemigo se pone en guardia solo<br>
+  Arrastra con el mouse para girar la cámara · <b>X</b> ser el lobo / volver al niño<br>
+  <b>V</b> pulso de luz contra las sombras · <b>Enter</b> escuchar un eco · medita (<b>M</b>) para recuperar tu luz<br>
+  <b>Arena del todo</b> (al suroeste de la Grieta): <b>Q</b> contra cuando sale <b style="color:var(--warn)">!</b> · <b>Shift</b> esquiva el <b style="color:var(--danger)">!!</b> · <b>Espacio</b> en medio del combo: lanzador · junto a un enemigo: saltarlo · <b>G</b> remate · <b>U</b> sanar · <b>H</b> onda · <b>Y</b> empuje · <b>N</b> placaje del lobo · <b>L</b> arañazo del gato<br>
+  También funciona con mando.
+</div>
+<div class="hud toast" id="toast"></div>
+<div class="hud ctip" id="tip"></div>
+<div class="combo" id="combo"><div class="n" id="comboN">x0</div><div class="lbl">Combo</div><div class="ct"><i id="comboT"></i></div><div class="rdy">Foco listo · remate</div></div>
+<div class="hud petp" id="petP" hidden></div>
+<div class="hud cmdsay" id="cmdSay" hidden></div>
+<div class="hud charge" id="charge" hidden><i></i></div>
+<div class="cmdbar" id="cmdBar" role="toolbar" aria-label="Órdenes para las mascotas"></div>
+
+<div class="panel" id="movesPanel" hidden>
+  <h2>Movimientos de combate</h2>
+  <div class="sub">Arena del todo, al suroeste de la Grieta. Párate en el círculo del centro para empezar las 6 oleadas.</div>
+  <ul class="mvl">
+    <li><b>Señales</b><span>Antes de cada ataque salen rayos desde la cabeza del monje hacia quien ataca, una marca sobre él y un anillo en el piso que se cierra. <em class="y">Amarillo</em>: contra o esquiva · <em class="r">rojo</em>: solo esquiva · <em class="p">morado</em>: proyectil, esquiva o contra para devolverlo. Cuando el anillo se pone blanco es el momento de la contra perfecta.</span></li>
+    <li><b>Golpe · F</b><span>Vuela al enemigo que apuntas. Con combo x5 llega más lejos y cada golpe sale más rápido.</span></li>
+    <li><b>Contra · Q</b><span>Contra a todos los que te atacan a la vez. Perfecta: más daño, más foco y cámara lenta.</span></li>
+    <li><b>Esquivar · Shift</b><span>Cancela cualquier golpe. Sin dirección se aparta solo de la amenaza. Justo a tiempo: cámara lenta y el siguiente golpe es una contra fuerte.</span></li>
+    <li><b>Lanzador · Espacio en medio del combo</b><span>Manda al enemigo al aire y saltas tras él. En el aire: tres golpes y el cuarto lo azota contra el piso y derriba a los de alrededor.</span></li>
+    <li><b>Saltar sobre · Espacio junto a un enemigo</b><span>Voltereta por encima: aturde al bruto y abre la guardia del escudero.</span></li>
+    <li><b>Foco</b><span>Tres cargas que se llenan golpeando, contraatacando y esquivando bien; bajan si te golpean.</span></li>
+    <li><b>Remate · G</b><span>Gasta una carga y cambia según la situación: aéreo, al suelo, contra el pilar, raíces del todo, patada del todo o en equipo con tu mascota.</span></li>
+    <li><b>Sanar · U</b><span>Gasta una carga: +40 de vida.</span></li>
+    <li><b>Onda · H</b><span>40 de energía: derriba a los de alrededor, deshace proyectiles, aturde al bruto y abre escudos.</span></li>
+    <li><b>Empuje · Y</b><span>25 de energía: lanza a un enemigo contra los demás o contra un pilar.</span></li>
+    <li><b>Tu lobo en la pelea</b><span>Cambia con cada fase. Cachorro: ladra y te avisa si te atacan por detrás (Nv 3). Joven: muerde a los derribados (Nv 6), corta los ataques por tu espalda (Nv 7) y aprende el placaje con N (Nv 8). Adulto: ataque en equipo y remates contigo (Nv 9) y, si caes, te levanta una vez por pelea (Nv 10). Superior: su placaje sacude el suelo, el aullido aturde y con él cerca recibes menos daño. Iluminado: el aullido de luz derriba a las sombras y te cura.</span></li>
+    <li><b>Lobo · N y L</b><span>N: placaje (desde el Nv 8). L: aullido; su efecto crece con la fase.</span></li>
+  </ul>
+</div>
+<div class="panel" id="petsPanel" hidden>
+  <h2>Tu lobo</h2>
+  <div class="sub">Su fase, nivel, habilidades y órdenes. Crece contigo a lo largo del camino</div>
+  <div id="petList" class="plist"></div>
+</div>
+<div class="panel" id="prog" hidden>
+  <div id="fuProg" class="fuprog"></div>
+  <h2>Progreso de movimientos</h2>
+  <div class="sub">Qué tan cerca está cada punto de tu visión final</div>
+  <div id="progList" class="plist"></div>
+</div>
+<div class="panel" id="panel" hidden>
+  <h2>Ajustes de movimiento</h2>
+  <div class="row"><label for="sSpeed">Velocidad de carrera <output id="oSpeed"></output></label><input type="range" id="sSpeed" min="4" max="14" step="0.5"></div>
+  <div class="row"><label for="sJump">Fuerza de salto <output id="oJump"></output></label><input type="range" id="sJump" min="7" max="15" step="0.5"></div>
+  <div class="row"><label for="sGrav">Gravedad <output id="oGrav"></output></label><input type="range" id="sGrav" min="16" max="42" step="1"></div>
+  <div class="row"><label for="sWr">Duración del wall-run <output id="oWr"></output></label><input type="range" id="sWr" min="0.5" max="2.5" step="0.1"></div>
+  <div class="row"><label for="sSens">Sensibilidad de cámara <output id="oSens"></output></label><input type="range" id="sSens" min="0.4" max="2" step="0.1"></div>
+  <div class="row"><label for="sPhase">Fase del personaje <output id="oPhase"></output></label><input type="range" id="sPhase" min="0" max="5" step="1"></div>
+  <button class="btn" id="bSnd" type="button">Sonido: sí</button>
+  <button class="btn" id="bPath" type="button">Rutas de mascotas: no</button>
+  <div class="nrow"><button class="btn" id="bTestLv" type="button">Prueba: mascotas +1 nivel</button><button class="btn" id="bTestEn" type="button">Prueba: energía llena</button><button class="btn" id="bTestRain" type="button">Prueba: lluvia</button><button class="btn" id="bTestNeed" type="button">Prueba: hambre y suciedad</button></div>
+  <button class="btn" id="bDefaults" type="button">Valores originales</button>
+  <div class="hmbox"><b>HumanCreator</b><span class="sub" id="hmInfo"></span><div class="nrow"><button class="btn hmst" id="bHmStudio" type="button">✦ Abrir HumanCreator</button><button class="btn" id="bHmOn" type="button">Mis creaciones: sí</button></div></div>
+</div>
+
+<div class="done" id="done" hidden>
+  <h2>Ruta completa</h2>
+  <div class="big" id="doneTime">00:00.00</div>
+  <div class="sub" id="doneBest"></div>
+  <button class="btn" id="bAgain" type="button">Correr otra vez</button>
+</div>
+
+<div id="touch">
+  <div class="stick" id="stick"><i id="knob"></i></div>
+  <div class="tbtn" id="bSlide">Esquivar</div>
+  <div class="tbtn" id="bHit">Golpe</div>
+  <div class="tbtn" id="bPet" hidden>Acariciar</div>
+  <div class="tbtn" id="bMed">Meditar</div>
+  <div class="tbtn cbt" id="bCtr">Contra</div>
+  <div class="tbtn cbt" id="bFin" hidden>Remate</div>
+  <div class="tbtn cbt sk" id="bHeal" hidden>Sanar</div>
+  <div class="tbtn cbt sk" id="bOnda">Onda</div>
+  <div class="tbtn cbt sk" id="bEmp">Empuje</div>
+  <div class="tbtn cbt sk" id="bCDog">Lobo</div>
+  <div class="tbtn" id="bJump">Saltar</div>
+  <div class="tbtn" id="bCmd" hidden>Órdenes</div>
+  <div class="tbtn" id="bThrow" hidden>Lanzar</div>
+  <div class="tbtn" id="bSum" hidden>Invocar</div>
+  <div class="tbtn" id="bLuz" hidden>Luz</div>
+  <div class="tbtn" id="bHowl">Aullar</div>
+  <div class="tbtn" id="bBite">Morder</div>
+  <div class="tbtn" id="bDash">Embestir</div>
+  <div class="thelp">Izquierda: mover · Derecha: cámara</div>
+</div>
+
+<script>
+(() => {   // si algo falla, se muestra en pantalla (toca para cerrar) en vez de quedarse en silencio
+  const seen = new Set();
+  const show = msg => { if (!msg || /^Script error\.?$/.test(msg) || /ResizeObserver/.test(msg) || seen.has(msg) || seen.size > 4) return; seen.add(msg);
+    let b = document.getElementById('errBox'); if (!b) { b = document.createElement('div'); b.id = 'errBox'; b.title = 'Toca para cerrar'; b.onclick = () => b.remove(); document.body.appendChild(b); b.textContent = 'Algo falló (mándale una captura a Claude):'; }
+    b.textContent += '\n• ' + String(msg).slice(0, 220); };
+  addEventListener('error', e => show(e.message + (e.lineno ? ' (línea ' + e.lineno + ')' : '')));
+  addEventListener('unhandledrejection', e => show('Promesa: ' + (e.reason && (e.reason.message || e.reason.code) || e.reason)));
+})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
