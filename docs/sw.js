@@ -1,5 +1,5 @@
 // Service worker de Human · Pista. armar_app.py pone la versión y la lista de archivos.
-const VERSION = '1.0.2-2e2d5d4914';
+const VERSION = '1.1.0-9f7e2e6232';
 const CACHE = 'human-pista-' + VERSION;
 const ARCHIVOS = ["./", "iconos/icono-180.png", "iconos/icono-192.png", "iconos/icono-512.png", "iconos/icono-mascara-512.png", "index.html", "manifest.webmanifest", "vendor/cannon-0.6.2.min.js", "vendor/cannon-es-0.20.0.js", "vendor/three-0.149.0.min.js"];
 const FUENTES = 'human-pista-fuentes';

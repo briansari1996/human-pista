@@ -11510,7 +11510,8 @@ self.HM_TAGW = 0;   // Modo Pista: desde aquí son personajes y efectos (se qued
   }
   function bondStep(D, dt, now) {
     if (self.HM_LAB && HM_LAB.S.on) {                                     // Laboratorio: sin hilo; el lobo aparece al lado si quedó lejos
-      if (Math.hypot(pl.pos.x - D.pos.x, pl.pos.z - D.pos.z) > 8 || Math.abs(pl.pos.y - D.pos.y) > 4) { D.inWorld = true; D.g.visible = true; D.pos.set(pl.pos.x + 1.6, pl.pos.y, pl.pos.z + 0.8); if (D.vel) D.vel.set(0, 0, 0); D.path = null; }
+      const keep = !!(self.HM_DOSUNO && HM_DOSUNO.keepFar && HM_DOSUNO.keepFar());   // 17 dic 2026 · con "Dos que son uno" el lazo de luz manda (el lobo puede quedarse quieto lejos; su propio rescate lo trae)
+      if (!keep && (Math.hypot(pl.pos.x - D.pos.x, pl.pos.z - D.pos.z) > 8 || Math.abs(pl.pos.y - D.pos.y) > 4)) { D.inWorld = true; D.g.visible = true; D.pos.set(pl.pos.x + 1.6, pl.pos.y, pl.pos.z + 0.8); if (D.vel) D.vel.set(0, 0, 0); D.path = null; }
       BOND.d = 0; BOND.ten = 0; return;
     }
     if (!D.inWorld || !D.g.visible) { D.inWorld = true; D.g.visible = true; D.pos.set(pl.pos.x - Math.sin(pl.face) * 1.4, pl.pos.y, pl.pos.z - Math.cos(pl.face) * 1.4); D.path = null; D.mode = D.tamed ? 'follow' : 'idle'; }
@@ -22086,6 +22087,1472 @@ if (self.HM_PISTA) (() => {
   self.HM_CLARO = { SV, X, EL, DU, SP, build, goClaro, wake, dupla, spiritOn, spiritOff, quickCast, startControl, endControl, pickEl, elemAt, addEsp };
 })();
 } catch (e) { console.error('Claro', e); }
+
+try {   // Etapa 1 · «Dos que son uno»: el lazo de luz, el movimiento en conjunto y el cambio entre el niño y el lobo (17 dic 2026)
+/* Del documento de diseño (etapa 1). Funciona en el modo 🧒🐺 (botón de arriba a la derecha); si estás en 🧒 o 🐺, los botones nuevos
+   te pasan a 🧒🐺 solos.
+   · LAZO DE LUZ: alrededor de los dos hay luz (un charco de luz bajo cada uno y un hilo de luz entre ellos). El radio crece con el
+     nivel del lobo (de 9 m a 15 m). Si se alejan, el hilo se tensa, se pone violeta y tiembla, y la luz se achica. Fuera del radio
+     la sombra frena a quien manejas (hasta 45 % más lento, de a poco), la pantalla se oscurece y se oye un zumbido grave.
+     Así separarlos es una decisión: con «Quieto» (👋, tecla . (punto)) el otro se queda donde está; con «Ven» vuelve corriendo.
+   · MOVIMIENTO EN CONJUNTO (botón ✦ Juntos, tecla I): uno solo, hace lo que toca según el momento, con el lobo de verdad:
+       – quieto o caminando cerca del lobo → LOBO TRAMPOLÍN: se pone bajo tus pies y te impulsa muy alto, con vuelta;
+       – corriendo cerca del lobo → LANZAMIENTO: el lobo te lanza hacia adelante, lejos;
+       – en el aire → ESCALÓN DE LUZ: el lobo te tiende un escalón de luz bajo los pies y vuelves a saltar (1 por salto; 2 desde Nv 6);
+       – lejos del lobo (de 6 m al borde de la luz) → ANCLA: el lobo se planta y el hilo de luz te lleva volando hasta él.
+     Manejando al lobo: en el aire, escalón de luz para él; cerca del niño, el niño lo impulsa (trampolín); lejos, el niño llega
+     volando por el hilo. Cada movimiento gasta luz del lazo (barra en el botón), más barato con el nivel del lobo; se recarga en el suelo
+     y dentro de la luz. Encadenar movimientos sin tocar el suelo suma «×2, ×3…» y da más vínculo.
+   · CAMBIO (botón ⇄, tecla X): manejas al niño o al lobo; el otro te sigue solo (la IA de 53 para el lobo, la de 32 para el niño).
+     La cámara pasa de uno al otro sin salto, una chispa recorre el hilo y una marca de luz sobre la cabeza dice a quién manejas.
+   · El vínculo sube jugando juntos: moverse dentro de la luz y hacer movimientos en conjunto (petBond del lobo, sus 15 niveles).
+   Se apaga con localStorage 'hm-dosuno' = '0' o en 🎯 › «Dos que son uno». self.HM_DOSUNO para pruebas.
+   También deja un juego de efectos para las etapas siguientes: self.HM_FX2 = { tone, chord, whoosh, hum, spark, glow, wave, beam, ray }. */
+if (self.HM_PISTA) (() => {
+  const T = THREE, V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0);
+  const cl = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, rnd = (a, b) => a + Math.random() * (b - a);
+  const say = (t, c) => { try { flash(t, c || '#ffe9a8'); } catch (e) {} };
+  const inLab = () => !!(self.HM_LAB && HM_LAB.S && HM_LAB.S.on);
+  const EMBED = /[?&]embed=1/.test(location.search);
+  const dog = () => { try { return PETS.find(p => p.dog) || null; } catch (e) { return null; } };
+  const HX = () => self.HMX && HMX.HMC;
+  const wolfOn = () => { const H = HX(); return !!(H && H.on); };
+  const hd = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const CFG = { on: true, R0: 9, Rlv: 0.4, slow: 0.45 };
+  try { if (localStorage.getItem('hm-dosuno') === '0') CFG.on = false; } catch (e) {}
+  if (/[?&]dosuno=0/.test(location.search)) CFG.on = false;
+  const S = { en: 100, cd: 0, chain: 0, chainT: 0, steps: 0, stay: false, stayP: null, lejos0: null, shadow: 0, outT: 0, light: 1, d: 0, R: 9, t: 0,
+    zip: null, launch: null, bondT: 0, swapT: 0, camFrom: null, said: {}, lastWho: null, hum: null, moves: 0 };
+  const COST = { trampolin: 22, lanzar: 26, escalon: 24, ancla: 20 };
+
+  /* =============== efectos (compartidos con las etapas siguientes) =============== */
+  function tone(f, len, type, vol, when) {
+    try { const c = SFX.ctx; if (!c || SFX.on === false) return; const t = c.currentTime + (when || 0), o = c.createOscillator(), g = c.createGain(); o.type = type || 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.05, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g); g.connect(SFX.out || c.destination); o.start(t); o.stop(t + len + 0.05); } catch (e) {}
+  }
+  const chord = (fs, len, vol, gap) => fs.forEach((f, i) => tone(f, len, 'triangle', vol || 0.045, i * (gap === undefined ? 0.07 : gap)));
+  function whoosh(f0, f1, len, vol) { try { const c = SFX.ctx; if (!c || !SFX.noise) return; const t = c.currentTime, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = SFX.noise; fl.type = 'bandpass'; fl.Q.value = 1.2; fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(f1, t + len); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.08, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + len); s.connect(fl); fl.connect(g); g.connect(SFX.out || c.destination); s.start(t); s.stop(t + len + 0.05); } catch (e) {} }
+  // un zumbido grave que sube y baja (la sombra): hum(k) con k de 0 a 1
+  function hum(k) {
+    try { const c = SFX.ctx; if (!c || SFX.on === false) return;
+      if (!S.hum) { const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = 46; o2.type = 'sine'; o2.frequency.value = 69.5; f.type = 'lowpass'; f.frequency.value = 180; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g); g.connect(SFX.out || c.destination); o.start(); o2.start(); S.hum = { o, o2, g }; }
+      S.hum.g.gain.setTargetAtTime(cl(k, 0, 1) * 0.05, c.currentTime, 0.25);
+    } catch (e) {}
+  }
+  const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.4, 'rgba(255,255,255,.5)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
+  const poolTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,.85)'); r.addColorStop(0.55, 'rgba(255,255,255,.35)'); r.addColorStop(0.85, 'rgba(255,255,255,.12)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c); })();
+  const glow = (col, s, op) => { const m = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: col, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: op === undefined ? 1 : op })); m.scale.setScalar(s); return m; };
+  const FX = []; let fxReady = false;
+  function fxInit() { if (fxReady) return; fxReady = true; for (let i = 0; i < 70; i++) { const s = glow(0xffffff, 0.4, 0); s.visible = false; s.renderOrder = 996; scene.add(s); FX.push({ s, t: 0, life: 1, p: V(), v: V(), g: 0, size: 0.4 }); } }
+  function spark(col, p, v, n, size, life, grav, spread) {
+    fxInit();
+    for (let i = 0; i < n; i++) { const F = FX.find(o => o.t <= 0); if (!F) return; const sp = spread === undefined ? 1 : spread;
+      F.t = F.life = (life || 0.9) * rnd(0.7, 1.2); F.p.copy(p).add(V(rnd(-0.2, 0.2) * sp, rnd(-0.1, 0.2) * sp, rnd(-0.2, 0.2) * sp)); F.v.copy(v || V()).add(V(rnd(-1, 1) * sp, rnd(-0.3, 1) * sp, rnd(-1, 1) * sp));
+      F.g = grav === undefined ? 1.5 : grav; F.size = size || 0.4; F.s.material.color.setHex(col); F.s.visible = true; }
+  }
+  function fxTick(dt) { for (const F of FX) { if (F.t <= 0) continue; F.t -= dt; F.v.y -= F.g * dt; F.p.addScaledVector(F.v, dt); F.s.position.copy(F.p); const u = F.t / F.life; F.s.material.opacity = cl(u * 1.4, 0, 1) * 0.9; F.s.scale.setScalar(F.size * (0.6 + 0.4 * u)); if (F.t <= 0) F.s.visible = false; } }
+  const RINGS = []; const ringG = new T.RingGeometry(0.85, 1, 40);
+  function wave(p, col, r, life) { const m = new T.Mesh(ringG, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.copy(p).add(V(0, 0.05, 0)); scene.add(m); RINGS.push({ m, t: 0, life: life || 0.7, r: r || 4 }); }
+  function waveTick(dt) { for (let i = RINGS.length - 1; i >= 0; i--) { const R = RINGS[i]; R.t += dt; const u = R.t / R.life; R.m.scale.setScalar(0.2 + u * R.r); R.m.material.opacity = 0.8 * (1 - u); if (u >= 1) { scene.remove(R.m); R.m.material.dispose(); RINGS.splice(i, 1); } } }
+  const BEAMS = []; const beamG = new T.CylinderGeometry(0.5, 0.9, 1, 16, 1, true); beamG.translate(0, 0.5, 0);
+  function beam(p, col, h, life) { const m = new T.Mesh(beamG, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide })); m.position.copy(p); m.scale.set(1, h || 14, 1); scene.add(m); BEAMS.push({ m, t: 0, life: life || 2.4 }); return m; }
+  function beamTick(dt) { for (let i = BEAMS.length - 1; i >= 0; i--) { const B = BEAMS[i]; B.t += dt; const u = B.t / B.life; B.m.material.opacity = Math.sin(Math.min(1, u) * Math.PI) * 0.55; B.m.scale.x = B.m.scale.z = 1 + u * 0.6; B.m.rotation.y += dt; if (u >= 1) { scene.remove(B.m); B.m.material.dispose(); BEAMS.splice(i, 1); } } }
+  // un rayo de luz recto entre dos puntos que se apaga solo
+  const RAYS = []; const rayG = new T.CylinderGeometry(1, 1, 1, 6, 1, true); rayG.rotateX(Math.PI / 2); rayG.translate(0, 0, 0.5);
+  function ray(a, b, col, w, life) { const m = new T.Mesh(rayG, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false, blending: T.AdditiveBlending })); m.renderOrder = 996; scene.add(m); const R = { m, a: a.clone(), b: b.clone(), w: w || 0.05, t: 0, life: life || 0.35 }; RAYS.push(R); placeRay(R.m, R.a, R.b, R.w); return R; }
+  function placeRay(m, a, b, w) { const d = a.distanceTo(b); m.position.copy(a); m.lookAt(b); m.scale.set(w, w, Math.max(0.01, d)); }
+  function rayTick(dt) { for (let i = RAYS.length - 1; i >= 0; i--) { const R = RAYS[i]; R.t += dt; const u = R.t / R.life; R.m.material.opacity = 0.9 * (1 - u); if (u >= 1) { scene.remove(R.m); R.m.material.dispose(); RAYS.splice(i, 1); } } }
+  self.HM_FX2 = { tone, chord, whoosh, hum, spark, glow, wave, beam, ray, glowTex, poolTex };
+
+  /* =============== el lazo de luz =============== */
+  const LZ = { built: false };
+  function lazoBuild() {
+    if (LZ.built) return; LZ.built = true;
+    const poolM = () => new T.MeshBasicMaterial({ map: poolTex, color: 0xffe3a0, transparent: true, opacity: 0.5, depthWrite: false, blending: T.AdditiveBlending });
+    const pg = new T.PlaneGeometry(2, 2); pg.rotateX(-Math.PI / 2);
+    LZ.pA = new T.Mesh(pg, poolM()); LZ.pB = new T.Mesh(pg, poolM()); LZ.pA.renderOrder = LZ.pB.renderOrder = 990;
+    LZ.thread = new T.Mesh(rayG, new T.MeshBasicMaterial({ color: 0xffe3a0, transparent: true, opacity: 0.6, depthWrite: false, blending: T.AdditiveBlending })); LZ.thread.renderOrder = 995;
+    LZ.thread2 = new T.Mesh(rayG, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false, blending: T.AdditiveBlending })); LZ.thread2.renderOrder = 995;
+    LZ.knot = glow(0xffe3a0, 0.7, 0.6);                               // el nudo de luz a mitad del hilo
+    LZ.me = glow(0xfff2c8, 0.32, 0); LZ.me.renderOrder = 997;        // la marca de luz sobre quien manejas
+    LZ.puls = glow(0xffffff, 0.6, 0); LZ.puls.visible = false;       // la chispa que recorre el hilo al cambiar
+    for (const o of [LZ.pA, LZ.pB, LZ.thread, LZ.thread2, LZ.knot, LZ.me, LZ.puls]) { o.frustumCulled = false; scene.add(o); }
+    const vg = document.createElement('div'); vg.id = 'duVig';
+    vg.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;transition:opacity .25s;background:radial-gradient(ellipse at center,rgba(20,10,40,0) 38%,rgba(22,8,44,.55) 75%,rgba(8,2,18,.9) 100%)';
+    document.body.appendChild(vg); LZ.vig = vg;
+  }
+  function lazoHide() { if (!LZ.built) return; for (const o of [LZ.pA, LZ.pB, LZ.thread, LZ.thread2, LZ.knot, LZ.me, LZ.puls]) o.visible = false; LZ.vig.style.opacity = 0; hum(0); }
+  const C_LUZ = new T.Color(0xffe3a0), C_TENSO = new T.Color(0xb48cff), C_SOMBRA = new T.Color(0x5a3a8a), tmpC = new T.Color();
+  function lvl(D) { try { return D ? petLv(D) : 1; } catch (e) { return 1; } }
+  function lazoTick(dt, D, now) {
+    lazoBuild();
+    const lv = lvl(D); S.R = CFG.R0 + CFG.Rlv * Math.min(15, lv);
+    const kid = pl.pos, wolf = D.pos, dy = Math.abs(kid.y - wolf.y);
+    const d = Math.hypot(hd(kid, wolf), dy * 0.5); S.d = d;
+    const ten = cl((d - 0.55 * S.R) / (0.45 * S.R), 0, 1);           // 0 = cómodos · 1 = al borde de la luz
+    const out = d > S.R;
+    S.outT = out ? S.outT + dt : Math.max(0, S.outT - dt * 3);
+    S.shadow = lerp(S.shadow, out ? cl((S.outT - 0.5) / 2.5, 0, 1) : 0, 1 - Math.exp(-dt * 4));
+    S.light = lerp(S.light, out ? 0.15 : 1 - ten * 0.6, 1 - Math.exp(-dt * 5));
+    // charcos de luz
+    const r0 = S.R * 0.32, rA = r0 * (0.55 + 0.45 * S.light) * (wolfOn() ? 0.8 : 1), rB = r0 * (0.55 + 0.45 * S.light) * (wolfOn() ? 1 : 0.8);
+    tmpC.copy(C_LUZ).lerp(C_TENSO, ten).lerp(C_SOMBRA, S.shadow);
+    LZ.pA.visible = LZ.pB.visible = true;
+    LZ.pA.position.set(kid.x, kid.y + 0.05, kid.z); LZ.pA.scale.set(rA, 1, rA); LZ.pA.material.color.copy(tmpC); LZ.pA.material.opacity = 0.22 + 0.25 * S.light;
+    LZ.pB.position.set(wolf.x, wolf.y + 0.05, wolf.z); LZ.pB.scale.set(rB, 1, rB); LZ.pB.material.color.copy(tmpC); LZ.pB.material.opacity = 0.22 + 0.25 * S.light;
+    // el hilo: del pecho del niño al pecho del lobo; tenso = más fino, violeta y tiembla
+    const k = (model && model.scale && model.scale.x) || 1, a = V(kid.x, kid.y + 0.95 * k, kid.z), b = V(wolf.x, wolf.y + 0.42 * ((D.growth || 1)), wolf.z);
+    if (ten > 0.5) { const j = (ten - 0.5) * 0.12; a.x += rnd(-j, j); a.y += rnd(-j, j); b.x += rnd(-j, j); }
+    const showT = d > 1.4;
+    LZ.thread.visible = LZ.thread2.visible = showT;
+    if (showT) {
+      const w = lerp(0.035, 0.012, ten) * (out ? 0.6 : 1);
+      placeRay(LZ.thread, a, b, w); placeRay(LZ.thread2, a, b, w * 2.6);
+      LZ.thread.material.color.copy(tmpC); LZ.thread2.material.color.copy(tmpC);
+      const fl = out ? 0.35 + 0.3 * Math.sin(now * 23) * Math.sin(now * 7) : 1;
+      LZ.thread.material.opacity = (0.75 - 0.25 * ten) * fl; LZ.thread2.material.opacity = (0.22 - 0.1 * ten) * fl;
+    }
+    LZ.knot.visible = showT; if (showT) { LZ.knot.position.copy(a).lerp(b, 0.5); LZ.knot.material.color.copy(tmpC); LZ.knot.material.opacity = 0.35 + 0.35 * S.light + 0.15 * Math.sin(now * 4); LZ.knot.scale.setScalar(0.5 + 0.3 * S.light); }
+    // la marca de luz sobre quien manejas (se ve fuerte justo después de cambiar y cuando están lejos)
+    const me = wolfOn() ? V(wolf.x, wolf.y + 1.05 * (D.growth || 1), wolf.z) : V(kid.x, kid.y + 1.95 * k, kid.z);
+    LZ.me.visible = true; LZ.me.position.copy(me).add(V(0, 0.06 * Math.sin(now * 3), 0));
+    LZ.me.material.opacity = lerp(LZ.me.material.opacity, cl(S.swapT * 0.5 + (d > 6 ? 0.5 : 0), 0, 0.85), 0.12);
+    // la sombra: viñeta y zumbido
+    LZ.vig.style.opacity = (S.shadow * 0.95).toFixed(3);
+    hum(S.shadow);
+    if (out && S.outT > 0.6 && !S.said.out) { S.said.out = 1; say(S.stay ? 'Saliste de la luz: la sombra te frena · toca 👋 para que venga' : 'Saliste de la luz: la sombra te frena · vuelve con ' + (wolfOn() ? 'el niño' : 'el lobo'), '#c9b4ff'); }
+    if (!out && S.outT <= 0) S.said.out = 0;
+  }
+
+  /* =============== el movimiento en conjunto =============== */
+  const fwdOf = f => V(Math.sin(f), 0, Math.cos(f));
+  const costOf = (k, D) => Math.round(COST[k] * Math.max(0.5, 1 - 0.035 * (lvl(D) - 1)));
+  const L53 = () => self.HM_LOBOC && HM_LOBOC.S;
+  function pay(k, D) { const c = costOf(k, D); if (S.en < c) { say('El lazo necesita luz · pisa el suelo un momento', '#c9b4ff'); try { if (btnJ) { btnJ.classList.add('no'); setTimeout(() => btnJ.classList.remove('no'), 300); } } catch (e) {} return false; } S.en -= c; return true; }
+  function chainUp(D, kind) {
+    S.chain = S.chainT > 0 ? S.chain + 1 : 1; S.chainT = 2.2; S.moves++;
+    const n = S.chain; try { petBond(D, 1 + Math.min(4, n - 1)); } catch (e) {}
+    try { if (self.HM_SKX) HM_SKX('wagi', 0.6); } catch (e) {}
+    return n > 1 ? ' ×' + n : '';
+  }
+  function plat(p) {   // escalón de luz: una plataforma que dura 1,2 s (usa la del lobo de energía si está)
+    try { if (self.HM_COMBO && HM_COMBO.platform) { HM_COMBO.platform(p); return; } } catch (e) {}
+    const b = { min: V(p.x - 0.62, p.y - 0.12, p.z - 0.62), max: V(p.x + 0.62, p.y, p.z + 0.62), id: boxes.length, lab: 1, temp: true }; boxes.push(b);
+    setTimeout(() => { const j = boxes.indexOf(b); if (j >= 0) boxes.splice(j, 1); }, 1200);
+  }
+  function launchKeep(dir, sp, t, keepY) { S.launch = { dir: dir.clone(), sp, t, keepY: !!keepY }; try { if (self.HM_PESO && HM_PESO.L) HM_PESO.L.takeoff = Math.max(HM_PESO.L.takeoff || 0, sp); } catch (e) {} }
+  function kidAir() { return !pl.ground && !pl.pj && !pl.cl; }
+  function placeWolf(D, p, face) {   // el lobo llega de un salto (está cerca): queda donde hace falta
+    const from = D.pos.clone(); D.pos.set(p.x, p.y, p.z); D.g.position.copy(D.pos); if (face !== undefined) D.face = face;
+    const A = L53() && L53().A; if (A) { A.vel.set(0, 0, 0); A.arc = null; A.wall = null; A.face = D.face; }
+    if (from.distanceTo(p) > 0.6) { ray(from.add(V(0, 0.4, 0)), V(p.x, p.y + 0.4, p.z), 0xffe3a0, 0.09, 0.25); spark(0xffe3a0, V(p.x, p.y + 0.4, p.z), V(0, 0.6, 0), 6, 0.35, 0.5, 0, 0.5); }
+  }
+  function actKid(D) {
+    if (pl.state === 'climb' || pl.state === 'anclado' || pl.state === 'colgado') return;
+    if (self.HM_GANCHO && HM_GANCHO.G && HM_GANCHO.G.on) return;
+    const d = hd(pl.pos, D.pos), hs = Math.hypot(pl.vel.x, pl.vel.z), f = fwdOf(pl.face), air = kidAir(), L = L53(), lv = lvl(D);
+    if (d > S.R + 14) { say('El lazo no alcanza tan lejos · acércate al lobo', '#c9b4ff'); return; }
+    let kind = d > 6 ? 'ancla' : air ? 'escalon' : hs > 3 ? 'lanzar' : 'trampolin';
+    if (kind === 'escalon' && S.steps >= (lv >= 6 ? 2 : 1)) { say('Toca el suelo para otro escalón', '#c9b4ff'); return; }
+    if (!pay(kind, D)) return;
+    let tag = '';
+    if ((kind === 'trampolin' || kind === 'lanzar') && S.stay) setStay(false, true);   // si el lobo estaba quieto, viene a ayudarte
+    if (kind === 'trampolin') {
+      placeWolf(D, V(pl.pos.x - f.x * 0.15, pl.pos.y, pl.pos.z - f.z * 0.15), pl.face); if (L) { L.forceJump = true; L.goal = { x: pl.pos.x, z: pl.pos.z, t: 0, brief: 0.5 }; }
+      const up = P.jump * (1.7 + 0.02 * lv), sp = Math.max(3.2, hs);
+      pl.vel.y = up; pl.vel.x = f.x * sp; pl.vel.z = f.z * sp; pl.ground = false; pl.jumped = true; pl.trick = true; launchKeep(f, sp, 0.45);
+      try { AN.flipDur = 0.7; AN.flipT = 1e-4; AN.flipDir = 1; setState('air'); puff(pl.pos, 8, 0.8); } catch (e) {}
+      try { D.landT = 0.25; petVoice(D, 'huff', 0.4); } catch (e) {}
+      wave(pl.pos.clone(), 0xffe3a0, 2.6, 0.5); tone(330, 0.25, 'triangle', 0.05); tone(495, 0.35, 'triangle', 0.04, 0.08);
+      tag = chainUp(D, kind); say('🐺 ¡Lobo trampolín!' + tag);
+    } else if (kind === 'lanzar') {
+      placeWolf(D, V(pl.pos.x - f.x * 1.0, pl.pos.y, pl.pos.z - f.z * 1.0), pl.face); if (L) { L.dashT = 1.0; L.goal = null; }
+      const sp = 15 + 0.25 * lv;
+      pl.vel.set(f.x * sp, 9.2, f.z * sp); pl.ground = false; pl.jumped = true; pl.trick = true; launchKeep(f, sp, 0.7);
+      try { AN.flipDur = 0.8; AN.flipT = 1e-4; AN.flipDir = 1; setState('air'); puff(pl.pos, 10, 0.9); } catch (e) {}
+      try { petVoice(D, D.growth > 0.9 ? 'bark' : 'yip', 0.45); } catch (e) {}
+      whoosh(300, 1800, 0.7, 0.1); spark(0xffe3a0, pl.pos.clone().add(V(0, 0.6, 0)), f.clone().multiplyScalar(-3), 12, 0.4, 0.6, 0.5, 0.6);
+      tag = chainUp(D, kind); say('🐺 ¡Lanzamiento!' + tag);
+    } else if (kind === 'escalon') {
+      S.steps++;
+      const p = pl.pos.clone().addScaledVector(V(pl.vel.x, 0, pl.vel.z), 0.06); p.y = pl.pos.y - 0.05; plat(p);
+      pl.vel.y = Math.max(pl.vel.y, P.jump * 1.08); pl.jumped = true; pl.trick = true;
+      try { AN.flipDur = 0.5; AN.flipT = 1e-4; AN.flipDir = 1; setState('air'); } catch (e) {}
+      ray(V(D.pos.x, D.pos.y + 0.45, D.pos.z), p, 0xffe3a0, 0.06, 0.4); wave(p, 0xffe3a0, 1.6, 0.45); spark(0xfff2c8, p, V(0, 1.2, 0), 10, 0.3, 0.6, 0, 0.6);
+      try { petVoice(D, 'yip', 0.3); } catch (e) {} chord([523, 784], 0.3, 0.04, 0.05);
+      tag = chainUp(D, kind); say('✦ Escalón de luz' + tag);
+    } else {   // ancla: el lobo se planta y el hilo te lleva
+      if (L) { L.goal = { x: D.pos.x, z: D.pos.z, t: 0, brief: 1.4 }; L.dashT = 0; }
+      try { D.landT = 0.3; petVoice(D, 'huff', 0.45); } catch (e) {}
+      S.zip = { who: 'kid', t: 0, max: cl(d / 18, 0.35, 1.0), D };
+      pl.ground = false; pl.jumped = true; try { setState('air'); } catch (e) {}
+      whoosh(500, 1400, 0.5, 0.08); tone(660, 0.3, 'sine', 0.04);
+      tag = chainUp(D, kind); say('🐺 ¡Ancla! El hilo te lleva' + tag);
+    }
+  }
+  function actWolf(D) {
+    const H = HX(), A = H && H.A; if (!A) return;
+    const d = hd(pl.pos, D.pos), f = fwdOf(A.face), lv = lvl(D);
+    let kind = !A.ground ? 'escalon' : d < 4 ? 'trampolin' : d < S.R + 14 ? 'ancla' : null;
+    if (!kind) { say('El niño está muy lejos', '#c9b4ff'); return; }
+    if (kind === 'escalon' && S.steps >= (lv >= 6 ? 2 : 1)) { say('Toca el suelo para otro escalón', '#c9b4ff'); return; }
+    if (!pay(kind, D)) return;
+    let tag = '';
+    if (kind === 'escalon') {
+      S.steps++; const p = D.pos.clone(); p.y -= 0.04; plat(p);
+      A.vel.y = Math.max(A.vel.y, (A.jumpV || 8) * 1.05); A.arc = null; A.ground = false;
+      ray(V(pl.pos.x, pl.pos.y + 1, pl.pos.z), p, 0xffe3a0, 0.06, 0.4); wave(p, 0xffe3a0, 1.4, 0.45); spark(0xfff2c8, p, V(0, 1.2, 0), 8, 0.3, 0.6, 0, 0.6);
+      chord([523, 784], 0.3, 0.04, 0.05); tag = chainUp(D, kind); say('✦ Escalón de luz' + tag);
+    } else if (kind === 'trampolin') {
+      // el niño junta las manos y lo impulsa
+      pl.pos.set(D.pos.x - f.x * 0.7, pl.pos.y, D.pos.z - f.z * 0.7); pl.vel.set(0, 0, 0); try { setState('idle'); } catch (e) {}
+      A.vel.set(f.x * 6, (A.jumpV || 8) * 1.6, f.z * 6); A.arc = null; A.wall = null; A.ground = false;
+      try { D.hmFlip = 0; petVoice(D, 'yip', 0.45); } catch (e) {}
+      wave(D.pos.clone(), 0xffe3a0, 2.4, 0.5); tone(330, 0.25, 'triangle', 0.05); tone(495, 0.35, 'triangle', 0.04, 0.08);
+      tag = chainUp(D, kind); say('🧒 ¡El niño te impulsa!' + tag);
+    } else {
+      S.zip = { who: 'kid', t: 0, max: cl(d / 18, 0.35, 1.0), D, toWolf: true };
+      pl.ground = false; pl.jumped = true; try { setState('air'); } catch (e) {}
+      whoosh(500, 1400, 0.5, 0.08); tag = chainUp(D, kind); say('🧒 El niño llega por el hilo' + tag);
+    }
+  }
+  function zipTick(dt) {
+    const Z = S.zip; if (!Z) return; const D = Z.D; Z.t += dt;
+    const to = V(D.pos.x, D.pos.y + 0.6, D.pos.z), from = pl.pos, dir = to.clone().sub(from), dist = dir.length();
+    if (dist < 1.6 || Z.t > Z.max + 0.4 || !D.g.visible) {   // llega: salta al lado del lobo con el impulso
+      const f = V(dir.x, 0, dir.z).normalize(); pl.vel.set(f.x * 5, P.jump * 0.85, f.z * 5); pl.trick = true; S.zip = null;
+      try { AN.flipDur = 0.55; AN.flipT = 1e-4; AN.flipDir = 1; } catch (e) {} wave(D.pos.clone(), 0xffe3a0, 2, 0.45); return;
+    }
+    dir.normalize(); const sp = 22 + 6 * Math.min(1, Z.t / 0.3);
+    pl.vel.set(dir.x * sp, dir.y * sp + 2.5 * Math.cos(Math.min(1, Z.t / Z.max) * Math.PI), dir.z * sp); pl.ground = false;
+    try { if (self.HM_PESO && HM_PESO.L) HM_PESO.L.takeoff = Math.max(HM_PESO.L.takeoff || 0, sp); } catch (e) {}
+    if (Math.random() < 0.5) spark(0xffe3a0, pl.pos.clone().add(V(0, 0.9, 0)), V(0, 0, 0), 1, 0.3, 0.4, 0, 0.2);
+  }
+  function launchTick(dt) {
+    const Lh = S.launch; if (!Lh) return; Lh.t -= dt;
+    const along = pl.vel.x * Lh.dir.x + pl.vel.z * Lh.dir.z; if (along < Lh.sp) { pl.vel.x += Lh.dir.x * (Lh.sp - along); pl.vel.z += Lh.dir.z * (Lh.sp - along); }
+    try { if (self.HM_PESO && HM_PESO.L && !pl.ground) HM_PESO.L.takeoff = Math.max(HM_PESO.L.takeoff || 0, Lh.sp); } catch (e) {}
+    if (Lh.t <= 0 || (pl.ground && !Lh.keepY)) S.launch = null;
+  }
+  const PRE = [];
+  function act() {
+    if (!CFG.on || !inLab() || EMBED || S.cd > 0) return;
+    if (self.HM_QUIEN !== 'juntos') { toJuntos(); return; }
+    const D = dog(); if (!D || !D.g || !D.g.visible) { say('El lobo todavía no está aquí'); return; }
+    S.cd = 0.3;
+    for (const f of PRE) { try { if (f(D)) return; } catch (e) {} }   // otras etapas pueden usar el toque primero (p. ej. golpe de luz a la guardiana)
+    if (wolfOn()) actWolf(D); else actKid(D);
+  }
+
+  /* =============== cambiar entre el niño y el lobo =============== */
+  function toJuntos() { try { if (self.HM_QUIENX) HM_QUIENX.setWho('juntos'); } catch (e) {} }
+  function swap() {
+    if (!CFG.on || !inLab() || EMBED) return;
+    if (self.HM_QUIEN !== 'juntos') { toJuntos(); return; }
+    const D = dog(); if (!D || !self.HMX) return;
+    const was = wolfOn(), from = was ? D.pos.clone() : pl.pos.clone();
+    setStay(false, true); S.zip = null;
+    try { HMX.swap(!was); } catch (e) {}
+    if (wolfOn() === was) return;   // no se pudo
+    S.camFrom = { p: from.clone(), t: 0, dur: 0.45 }; S.swapT = 2.2;
+    const to = wolfOn() ? D.pos : pl.pos; S.puls = { a: from.clone().add(V(0, 0.8, 0)), b: to.clone().add(V(0, 0.8, 0)), t: 0 };
+    spark(0xfff2c8, to.clone().add(V(0, 0.8, 0)), V(0, 1, 0), 10, 0.35, 0.6, 0, 0.5); chord(wolfOn() ? [392, 523] : [523, 392], 0.25, 0.04, 0.06);
+  }
+  // la cámara pasa de uno al otro sin saltar
+  const prevCam = self.HM_CAMPL;
+  const camF = { pos: V(), vel: V(), state: 'idle', ground: true, guard: false, face: 0, h: 0.6, camY: 1.5, camK: 1 };
+  self.HM_CAMPL = () => {
+    const F0 = prevCam ? prevCam() : null;
+    try {
+      const C = S.camFrom; if (!C || !CFG.on) return F0;
+      const tgt = F0 || pl, u = cl(C.t / C.dur, 0, 1), e = u * u * (3 - 2 * u);
+      if (u >= 1) { S.camFrom = null; return F0; }
+      camF.pos.copy(C.p).lerp(tgt.pos, e); camF.vel.copy(tgt.vel || V()); camF.state = tgt.state || 'idle'; camF.ground = tgt.ground !== false; camF.face = tgt.face || 0;
+      camF.camY = tgt.camY !== undefined ? tgt.camY : 1.5; camF.camK = tgt.camK !== undefined ? tgt.camK : 1; camF.h = tgt.h || 1;
+      return camF;
+    } catch (e) { return F0; }
+  };
+
+  /* =============== quieto / ven =============== */
+  function setStay(on, quiet) {
+    if (S.stay === on) return; S.stay = on; const L = L53(), D = dog();
+    if (on) {
+      if (!wolfOn() && L && D) { S.stayP = { x: D.pos.x, z: D.pos.z }; L.goal = { x: D.pos.x, z: D.pos.z, t: 0, brief: 1e9, stay: true }; if (self.HM_LOBOC && S.lejos0 === null) { S.lejos0 = HM_LOBOC.CFG.lejos; HM_LOBOC.CFG.lejos = 1e9; } }
+      if (!quiet) { say(wolfOn() ? '👋 El niño se queda quieto' : '👋 El lobo se queda quieto'); try { if (D && !wolfOn()) petVoice(D, 'huff', 0.3); } catch (e) {} }
+    } else {
+      S.stayP = null; if (L && L.goal && L.goal.stay) L.goal = null;
+      if (self.HM_LOBOC && S.lejos0 !== null) { HM_LOBOC.CFG.lejos = S.lejos0; S.lejos0 = null; }
+      if (!quiet) { say(wolfOn() ? '🧒 ¡Ven!' : '🐺 ¡Ven!'); if (L && !wolfOn()) L.dashT = 1.4; try { if (D && !wolfOn()) petVoice(D, 'yip', 0.4); } catch (e) {} }
+    }
+    drawStay();
+  }
+  // el niño quieto mientras manejas al lobo; la sombra frena a quien manejas
+  const prevIn = self.HM_INPUT;
+  const scaleIn = (r, k) => (k < 0.999 && r ? Object.assign({}, r, { x: (r.x || 0) * k, y: (r.y || 0) * k }) : r);
+  self.HM_INPUT = r => {
+    if (!CFG.on || !inLab() || self.HM_QUIEN !== 'juntos') return prevIn ? prevIn(r) : r;
+    const k = 1 - CFG.slow * S.shadow;
+    if (wolfOn()) {
+      let z = prevIn ? prevIn(scaleIn(r, k)) : r;
+      if ((S.stay || S.zip) && z) z = Object.assign({}, z, { x: 0, y: 0, jump: false, jumpHeld: false });
+      return z;
+    }
+    return scaleIn(prevIn ? prevIn(r) : r, k);
+  };
+
+  /* =============== botones, teclas y el panel 🎯 =============== */
+  const css = document.createElement('style');
+  css.textContent =
+    '#bJunto,#bCambio,#bQuieto{position:fixed;z-index:41;border-radius:50%;color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden;font:700 11px system-ui,sans-serif}' +
+    '#bJunto{right:calc(118px + env(safe-area-inset-right,0px));bottom:calc(186px + env(safe-area-inset-bottom,0px));width:72px;height:72px;border:2px solid rgba(255,227,160,.75);background:radial-gradient(circle at 50% 40%,rgba(120,90,30,.75),rgba(30,22,10,.8))}' +
+    '#bJunto b{font-size:22px;color:#ffe3a0;text-shadow:0 0 8px rgba(255,227,160,.8)}#bJunto i{position:absolute;left:0;bottom:0;height:5px;background:#ffe3a0;transition:width .15s}#bJunto.no{opacity:.45}#bJunto.down{transform:scale(.92)}' +
+    '#bCambio{right:calc(32px + env(safe-area-inset-right,0px));bottom:calc(132px + env(safe-area-inset-bottom,0px));width:66px;height:66px;border:2px solid rgba(255,255,255,.4);background:rgba(20,18,32,.72);font-size:12px}#bCambio b{font-size:20px}' +
+    '#bQuieto{right:calc(42px + env(safe-area-inset-right,0px));bottom:calc(210px + env(safe-area-inset-bottom,0px));width:50px;height:50px;border:2px solid rgba(201,180,255,.55);background:rgba(28,20,44,.72);font-size:10px}#bQuieto b{font-size:17px}#bQuieto.on{border-color:#c9b4ff;background:rgba(80,50,140,.75)}' +
+    'html.hm-du.touch #bJunto,html.hm-du.touch #bCambio,html.hm-du.touch #bQuieto{display:flex}html.hm-du #bDupla,html.hm-du #bCombo{display:none!important}' +
+    'html.hm-foto #bJunto,html.hm-foto #bCambio,html.hm-foto #bQuieto,html.hm-rep #bJunto,html.hm-rep #bCambio,html.hm-rep #bQuieto{visibility:hidden!important}' +
+    '#duHud{position:fixed;left:50%;transform:translateX(-50%);top:calc(54px + env(safe-area-inset-top,0px));z-index:40;font:600 12px system-ui,sans-serif;color:#fff3d6;background:rgba(20,16,30,.55);border:1px solid rgba(255,227,160,.35);border-radius:14px;padding:3px 10px;display:none;pointer-events:none;white-space:nowrap}html.hm-du #duHud{display:block}#duHud i{display:inline-block;width:60px;height:5px;border-radius:3px;background:rgba(255,255,255,.18);margin:0 0 1px 6px;vertical-align:middle;overflow:hidden}#duHud i u{display:block;height:100%;background:#ffe3a0}';
+  document.head.appendChild(css);
+  const mk = (id, html, label) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.innerHTML = html; b.setAttribute('aria-label', label); document.body.appendChild(b); for (const ev of ['pointerdown', 'mousedown']) b.addEventListener(ev, e => e.stopPropagation()); return b; };
+  const btnJ = mk('bJunto', '<b>✦</b>Juntos<i></i>', 'Movimiento en conjunto con el lobo'), barJ = btnJ.querySelector('i');
+  const btnC = mk('bCambio', '<b>⇄</b><span>Lobo</span>', 'Cambiar entre el niño y el lobo');
+  const btnQ = mk('bQuieto', '<b>👋</b><span>Quieto</span>', 'Que el otro se quede quieto o venga');
+  const hud = document.createElement('div'); hud.id = 'duHud'; document.body.appendChild(hud);
+  // táctil: actúa al tocar; el «click» que el navegador manda después no repite la acción
+  let lastTouch = 0;
+  const tap = (b, fn) => {
+    b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); lastTouch = performance.now(); b.classList.add('down'); fn(); }, { passive: false });
+    b.addEventListener('touchend', e => { e.preventDefault(); b.classList.remove('down'); }, { passive: false });
+    b.addEventListener('click', e => { e.preventDefault(); if (performance.now() - lastTouch > 700) fn(); try { canvas.focus({ preventScroll: true }); } catch (er) {} });
+  };
+  tap(btnJ, act); tap(btnC, swap); tap(btnQ, () => setStay(!S.stay));
+  function drawStay() { btnQ.classList.toggle('on', S.stay); btnQ.querySelector('span').textContent = S.stay ? 'Ven' : 'Quieto'; btnQ.querySelector('b').textContent = S.stay ? '🫴' : '👋'; }
+  addEventListener('keydown', e => {
+    if (!CFG.on || e.repeat || /INPUT|TEXTAREA/.test((e.target && e.target.tagName) || '') || !inLab()) return;
+    if (e.code === 'KeyI' && self.HM_QUIEN === 'juntos') { e.preventDefault(); act(); }   // (T e Y los bloquea la pista)
+    else if (e.code === 'Period') { e.preventDefault(); if (self.HM_QUIEN !== 'juntos') toJuntos(); else setStay(!S.stay); }
+    else if (e.code === 'KeyX' && self.HM_QUIEN !== 'juntos') { /* 32 cambia con X; aquí X te deja en 🧒🐺 primero */ }
+  }, true);
+  try {
+    if (self.HM_SALA && HM_SALA.S) (HM_SALA.S.extra || (HM_SALA.S.extra = [])).push({
+      html: () => '<h4 style="margin-top:12px">✦ Dos que son uno</h4><div class="r"><span>Lazo y movimiento en conjunto</span>' +
+        `<button type="button" data-du="1" class="${CFG.on ? 'on' : ''}">Encendido</button><button type="button" data-du="0" class="${CFG.on ? '' : 'on'}">Apagado</button></div>`,
+      click: b => { if (b.dataset.du !== undefined) { CFG.on = b.dataset.du === '1'; try { localStorage.setItem('hm-dosuno', CFG.on ? '1' : '0'); } catch (e) {} if (!CFG.on) { lazoHide(); setStay(false, true); document.documentElement.classList.remove('hm-du'); } return true; } return false; }
+    });
+  } catch (e) {}
+
+  /* =============== cada cuadro =============== */
+  const prevF = self.HM_FRAME;
+  self.HM_FRAME = (dt, now) => {
+    if (prevF) prevF(dt, now);
+    try { fxTick(dt); waveTick(dt); beamTick(dt); rayTick(dt); } catch (e) {}   // los efectos corren siempre (los usan otras etapas)
+    try {
+      const D = dog(), on = CFG.on && !EMBED && inLab() && self.HM_QUIEN === 'juntos' && D && D.g && D.g.visible;
+      document.documentElement.classList.toggle('hm-du', !!(CFG.on && !EMBED && inLab() && self.HM_QUIEN === 'juntos'));
+      if (!on) { if (LZ.built && LZ.pA.visible) lazoHide(); if (S.stay) setStay(false, true); S.zip = null; S.launch = null; S.camFrom = null; return; }
+      S.cd = Math.max(0, S.cd - dt); S.swapT = Math.max(0, S.swapT - dt); S.chainT = Math.max(0, S.chainT - dt);
+      if (S.camFrom) S.camFrom.t += dt;
+      const who = wolfOn() ? 'lobo' : 'nino'; if (who !== S.lastWho) { if (S.lastWho) setStay(false, true); S.lastWho = who; }
+      // suelo: recarga y reinicia los escalones
+      const grounded = wolfOn() ? !!(HX().A && HX().A.ground) : pl.ground;
+      if (grounded) { S.steps = 0; if (S.chainT < 1.6) S.chain = 0; }
+      S.en = Math.min(100, S.en + dt * (grounded ? (S.d < S.R ? 30 : 10) : (S.d < S.R * 0.55 ? 4 : 0)));
+      zipTick(dt); launchTick(dt);
+      // si el lobo quieto quedó muy lejos de su sitio (lo empujaron), vuelve
+      if (S.stay && !wolfOn()) {
+        const L = L53(); if (!S.stayP) S.stayP = { x: D.pos.x, z: D.pos.z };
+        // ya llegó (o casi): su sitio es donde está; así no "lucha" por el último medio metro y el rescate no lo trae de vuelta
+        if (Math.hypot(D.pos.x - S.stayP.x, D.pos.z - S.stayP.z) < 1.2) { S.stayP.x = D.pos.x; S.stayP.z = D.pos.z; }
+        if (L) { L.stuck = 0; L.fallT = 0; }
+        if (L && (!L.goal || !L.goal.stay || L.goal.x !== S.stayP.x || L.goal.z !== S.stayP.z)) L.goal = { x: S.stayP.x, z: S.stayP.z, t: 0, brief: 1e9, stay: true };
+        if (L) { L.dashT = 0; L.sniff = null; }
+      }
+      lazoTick(dt, D, now);
+      // la chispa del cambio recorre el hilo
+      if (S.puls) { S.puls.t += dt / 0.35; const u = Math.min(1, S.puls.t); LZ.puls.visible = u < 1; LZ.puls.position.copy(S.puls.a).lerp(S.puls.b, u * u * (3 - 2 * u)); LZ.puls.material.opacity = 1 - u * 0.5; if (u >= 1) S.puls = null; }
+      // el vínculo crece moviéndose juntos dentro de la luz
+      const hs = wolfOn() ? (D.speed || 0) : Math.hypot(pl.vel.x, pl.vel.z);
+      if (S.d < S.R * 0.6 && hs > 2) { S.bondT += dt; if (S.bondT > 6) { S.bondT = 0; try { petBond(D, 1); } catch (e) {} } }
+      // botones y barra
+      barJ.style.width = S.en.toFixed(0) + '%'; btnJ.classList.toggle('no', S.en < 20);
+      btnC.querySelector('span').textContent = wolfOn() ? 'Niño' : 'Lobo';
+      const lv = lvl(D); hud.innerHTML = (wolfOn() ? '🐺 Manejas al lobo' : '🧒 Manejas al niño') + ' · Lazo Nv ' + lv + (S.stay ? ' · 👋 quieto' : '') + '<i><u style="width:' + Math.round(S.light * 100) + '%"></u></i>';
+      if (!S.said.hi) { S.said.hi = 1; say(document.documentElement.classList.contains('touch') ? '✦ Juntos: movimiento en conjunto · ⇄ cambia de personaje' : '✦ T: movimiento en conjunto · X: cambia de personaje · Y: quieto/ven', '#ffe3a0'); }
+    } catch (e) { if (!S.err) { S.err = 1; console.error('Dos que son uno', e); } }
+  };
+  const keepFar = () => CFG.on && self.HM_QUIEN === 'juntos';
+  self.HM_DOSUNO = { S, CFG, act, swap, setStay, COST, costOf, lazoTick, keepFar, PRE };
+})();
+} catch (e) { console.error('Dos que son uno', e); }
+
+try {   // 17 dic 2026 · Etapa 2 del plan nuevo: el AIRE, primer elemento del niño, con tres niveles que se ven
+/* El aire es el primer elemento (lo da el primer faro, etapa 4; mientras tanto viene encendido en la pista para probarlo).
+   Tres niveles visibles, cada uno con su color, su sonido y su forma de moverse:
+   · Nv 1 SOPLIDO (celeste pálido): un soplo que empuja cosas livianas y, en el aire, un impulso corto hacia arriba (1 por salto).
+   · Nv 2 RÁFAGA (celeste): un golpe de viento que empuja fuerte y, en el aire, un dash hacia adelante (2 por salto).
+   · Nv 3 TORNADO (azul con blanco): un remolino que te levanta (y al lobo y las cosas cerca), en el aire otra vez (3 por salto).
+   PLANEO: mantén el salto mientras caes → planeas. Cuánto dura y qué tan lento caes sube con el nivel.
+   CORRIENTES: columnas de aire en el Escenario 1; planeando dentro, subes.
+   El nivel sube usando el aire (soplos y planeo). En 🎯 se puede elegir el nivel para probar o apagarlo.
+   Botón 🌬 (abajo a la derecha, a la izquierda de Deslizar), tecla K. Si manejas al lobo, 🌬 es su salto de viento.
+   self.HM_AIRE = { SV, CFG, use, grant, setLv, glide } */
+if (self.HM_PISTA) (() => {
+  const T = THREE, V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0);
+  const cl = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, rnd = (a, b) => a + Math.random() * (b - a);
+  const say = (t, c) => { try { flash(t, c || '#bfefff'); } catch (e) {} };
+  const inLab = () => !!(self.HM_LAB && HM_LAB.S && HM_LAB.S.on);
+  const EMBED = /[?&]embed=1/.test(location.search);
+  const FX = () => self.HM_FX2 || null;
+  const dog = () => { try { return PETS.find(p => p.dog) || null; } catch (e) { return null; } };
+  const HX = () => self.HMX && HMX.HMC;
+  const wolfOn = () => { const H = HX(); return !!(H && H.on); };
+  const fwdOf = a => V(Math.sin(a), 0, Math.cos(a));
+  const CFG = { on: true };
+  try { if (localStorage.getItem('hm-aire-on') === '0') CFG.on = false; } catch (e) {}
+  if (/[?&]aire=0/.test(location.search)) CFG.on = false;
+  // guardado: nivel, experiencia y si ya lo tienes (en la pista viene puesto para probar)
+  const SV = Object.assign({ lv: 1, xp: 0, got: true }, (() => { try { return JSON.parse(localStorage.getItem('hm-aire') || '{}'); } catch (e) { return {}; } })());
+  const save = () => { try { localStorage.setItem('hm-aire', JSON.stringify(SV)); } catch (e) {} };
+  const LV = [null,
+    { n: 'Soplido', col: 0xbfefff, css: '#bfefff', air: 1, glideT: 2.2, fall: 3.0, push: 5, cost: 0 },
+    { n: 'Ráfaga', col: 0x7fd8ff, css: '#7fd8ff', air: 2, glideT: 4.5, fall: 2.1, push: 11, cost: 0 },
+    { n: 'Tornado', col: 0x4fb8ff, css: '#9fd6ff', air: 3, glideT: 9, fall: 1.3, push: 16, cost: 0 }];
+  const XPN = [0, 0, 45, 140];   // experiencia para llegar al nivel 2 y al 3
+  const S = { airUses: 0, cd: 0, glide: false, gT: 0, gLeft: 0, airT: 0, tor: 0, torP: null, dash: 0, dashDir: null, aura: [], cols: [], pend: [], built: false, xpT: 0, lastWho: '' };
+  const active = () => CFG.on && SV.got && !EMBED && inLab();
+  const L = () => LV[cl(SV.lv | 0, 1, 3)];
+  const jumpHeld = () => { try { return keys.has('Space') || jumpHeldTouch; } catch (e) { return false; } };
+
+  /* =============== aspecto: aura que gira (1, 2 o 3 luces según el nivel) y corrientes =============== */
+  function build() {
+    if (S.built || !FX()) return; S.built = true; const F = FX();
+    for (let i = 0; i < 3; i++) { const g = F.glow(0xbfefff, 0.35, 0); g.renderOrder = 995; scene.add(g); S.aura.push(g); }
+    S.trail = []; for (let i = 0; i < 2; i++) { const g = F.glow(0xbfefff, 0.9, 0); g.renderOrder = 995; scene.add(g); S.trail.push(g); }
+    // corrientes de aire en el Escenario 1: columnas que suben (planeando dentro, subes)
+    const E = self.HM_ESC; if (E) for (const [x, z] of [[14, -8], [-15, 6], [5, 21]]) addCol(E.EX + x, E.EZ + z, E.LY, 18, 2.2, null);
+    for (const q of S.pend) addCol.apply(null, q); S.pend.length = 0;
+  }
+  /* una columna de aire; here() dice en qué zona se ve (sin here: el Escenario 1). Otras etapas la usan: HM_AIRE.addCol */
+  function addCol(x, z, y0, h, r, here) {
+    if (!S.built) { S.pend.push([x, z, y0, h, r, here]); return; }
+    const m = new T.Mesh(new T.CylinderGeometry(r * 0.73, r * 0.95, h, 20, 1, true), new T.MeshBasicMaterial({ color: 0xbfefff, transparent: true, opacity: 0.1, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
+    m.position.set(x, y0 + h / 2, z); m.visible = false; scene.add(m);
+    const base = new T.Mesh(new T.RingGeometry(r * 0.55, r, 32), new T.MeshBasicMaterial({ color: 0xbfefff, transparent: true, opacity: 0.25, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
+    base.rotation.x = -Math.PI / 2; base.position.set(x, y0 + 0.06, z); base.visible = false; scene.add(base);
+    S.cols.push({ m, base, x, z, y0, h, r, here: here || null, t: Math.random() * 3 });
+  }
+  function auraTick(dt, now) {
+    const lv = SV.lv, c = L().col, on = active() && !wolfOn();
+    S.aura.forEach((g, i) => {
+      const show = on && i < lv; g.visible = show; if (!show) return;
+      const a = now * (1.6 + lv * 0.5) + i * Math.PI * 2 / lv, r = 0.55 + 0.1 * lv;
+      g.position.set(pl.pos.x + Math.sin(a) * r, pl.pos.y + 0.5 + Math.sin(now * 2.3 + i) * 0.25 + i * 0.25, pl.pos.z + Math.cos(a) * r);
+      g.material.color.setHex(c); g.material.opacity = 0.35 + 0.25 * Math.sin(now * 5 + i) + (S.glide ? 0.3 : 0); g.scale.setScalar(0.28 + 0.06 * lv);
+    });
+    // estela de planeo: dos luces detrás de las manos
+    const f = fwdOf(pl.face), r = V(Math.cos(pl.face), 0, -Math.sin(pl.face));
+    S.trail.forEach((g, i) => { g.visible = on && S.glide; if (!g.visible) return; const s = i ? 1 : -1; g.position.set(pl.pos.x + r.x * s * 0.55 - f.x * 0.6, pl.pos.y + 1.1, pl.pos.z + r.z * s * 0.55 - f.z * 0.6); g.material.color.setHex(c); g.material.opacity = 0.55; g.scale.set(0.5, 0.5, 0.5); });
+    for (const C of S.cols) { const show = active() && (C.here ? !!C.here() : !!(self.HM_ESC && HM_ESC.S.built && HM_ESC.inside && HM_ESC.inside())); C.m.visible = C.base.visible = show; if (!show) continue; C.t += dt; C.m.rotation.y += dt * 1.4; C.m.material.opacity = 0.07 + 0.04 * Math.sin(C.t * 2); C.base.scale.setScalar(1 + 0.12 * Math.sin(C.t * 3));
+      if (Math.random() < dt * 6 && FX()) FX().spark(0xdff6ff, V(C.x + rnd(-1.2, 1.2), C.y0 + rnd(0, 4), C.z + rnd(-1.2, 1.2)), V(0, 6, 0), 1, 0.22, 2.2, -0.5, 0.3); }
+  }
+
+  /* =============== experiencia y niveles =============== */
+  function addXp(n) {
+    if (SV.lv >= 3) return; SV.xp += n; let up = false;
+    while (SV.lv < 3 && SV.xp >= XPN[SV.lv + 1]) { SV.lv++; up = true; }
+    if (up) levelUp(); save();
+  }
+  function levelUp() {
+    const F = FX(), c = L().col; say('🌬 ¡El aire crece! Nivel ' + SV.lv + ': ' + L().n, L().css);
+    if (F) { F.wave(pl.pos.clone(), c, 5, 0.9); F.wave(pl.pos.clone().add(V(0, 0.6, 0)), 0xffffff, 3, 0.6); F.beam(pl.pos.clone(), c, 12, 1.8); F.spark(c, pl.pos.clone().add(V(0, 1, 0)), V(0, 4, 0), 24, 0.5, 1.2, -0.3, 1.4); F.chord([523, 659, 784, 1047], 0.6, 0.045, 0.09); }
+  }
+  function setLv(n) { SV.lv = cl(n | 0, 1, 3); SV.xp = XPN[SV.lv]; save(); }
+  function grant(quiet) { if (SV.got) return; SV.got = true; SV.lv = Math.max(1, SV.lv); save(); if (!quiet) { say('🌬 Ahora tienes el aire · botón 🌬', '#bfefff'); levelUp(); } }
+
+  /* =============== el poder: 🌬 =============== */
+  function physObjs() { try { return (self.HM_FIS3 && HM_FIS3.F && HM_FIS3.F.objs) || []; } catch (e) { return []; } }
+  function pushCone(p, f, reach, power, up) {
+    let n = 0;
+    for (const o of physObjs()) { const b = o.body; if (!b) continue; const v = V(b.position.x - p.x, 0, b.position.z - p.z), d = v.length(); if (d > reach || d < 0.05) continue;
+      v.normalize(); if (v.dot(f) < (up ? -1 : 0.35)) continue; const m = o.D ? o.D.m || 5 : 5, k = power * (1 - d / reach) / Math.sqrt(Math.max(0.5, m)) * 4;
+      try { b.wakeUp(); b.velocity.x += v.x * k; b.velocity.z += v.z * k; b.velocity.y += (up ? k * 0.9 : k * 0.25); n++; } catch (e) {} }
+    try { if (self.HM_ESC && HM_ESC.dropLeaf && Math.hypot(p.x - HM_ESC.EX, p.z - HM_ESC.EZ) < 12) HM_ESC.dropLeaf(Math.min(5, Math.round(power / 2))); } catch (e) {}   // cerca del árbol, el viento le saca hojas
+    return n;
+  }
+  function airFx(p, f, kind) {
+    const F = FX(); if (!F) return; const c = L().col;
+    if (kind === 'soplo') { F.spark(c, p.clone().add(V(0, 1, 0)).addScaledVector(f, 0.6), f.clone().multiplyScalar(7).add(V(0, 0.5, 0)), 14, 0.35, 0.5, 0, 0.5); F.whoosh(900, 2200, 0.35, 0.07); F.tone(880, 0.18, 'sine', 0.03); }
+    if (kind === 'rafaga') { F.spark(c, p.clone().add(V(0, 0.9, 0)), f.clone().multiplyScalar(13), 22, 0.45, 0.55, 0, 0.8); F.wave(p.clone(), c, 4, 0.5); F.whoosh(400, 2600, 0.5, 0.1); F.tone(660, 0.25, 'triangle', 0.035); }
+    if (kind === 'tornado') { for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2; F.spark(i % 3 ? c : 0xffffff, p.clone().add(V(Math.sin(a) * 1.4, 0.2 + i * 0.12, Math.cos(a) * 1.4)), V(Math.cos(a) * 3, 7, -Math.sin(a) * 3), 1, 0.45, 1.0, -0.5, 0.2); }
+      F.wave(p.clone(), c, 5, 0.7); F.wave(p.clone(), 0xffffff, 3, 0.5); F.beam(p.clone(), c, 9, 1.2); F.whoosh(200, 1800, 1.0, 0.12); F.chord([392, 587, 784], 0.5, 0.035, 0.06); }
+    if (kind === 'impulso') { F.wave(p.clone(), c, 2.2, 0.4); F.spark(c, p.clone(), V(0, -4, 0), 10, 0.35, 0.45, 0, 0.6); F.whoosh(700, 1900, 0.3, 0.07); }
+  }
+  function use() {
+    if (!active()) return; if (S.cd > 0) return; const lv = SV.lv, cfg = L();
+    try { if (window.HM_DOSUNO && HM_DOSUNO.S && HM_DOSUNO.S.zip) return; } catch (e) {}
+    if (wolfOn()) { wolfWind(); return; }
+    if (pl.state === 'climb' || pl.state === 'anclado' || pl.state === 'colgado' || pl.pj || pl.cl) return;
+    const f = fwdOf(pl.face), air = !pl.ground; S.cd = 0.28;
+    if (air) {
+      if (S.airUses >= cfg.air) { say('🌬 Toca el suelo para recuperar el aire', '#bfefff'); return; }
+      S.airUses++;
+      if (lv === 1) { pl.vel.y = Math.max(pl.vel.y, P.jump * 0.95); S.lift = { t: 0.2, v: 8 }; airFx(pl.pos.clone(), f, 'impulso'); say('🌬 Soplido'); }
+      else if (lv === 2) { const sp = 16; pl.vel.x = f.x * sp; pl.vel.z = f.z * sp; pl.vel.y = Math.max(pl.vel.y, 4.5); S.dash = 0.32; S.dashDir = f.clone(); keep(sp); airFx(pl.pos.clone(), f, 'rafaga'); say('🌬 ¡Ráfaga!', cfg.css); }
+      else { tornado(true); }
+      pl.jumped = true; pl.trick = true; try { setState('air'); AN.flipDur = 0.55; AN.flipT = 1e-4; AN.flipDir = 1; } catch (e) {}
+      addXp(3); return;
+    }
+    // en el suelo
+    if (lv === 1) { const n = pushCone(pl.pos, f, cfg.push, 4); airFx(pl.pos.clone(), f, 'soplo'); try { AN.gest = { kind: 'throw', t: 0, dur: 0.5 }; } catch (e) {} say(n ? '🌬 Soplido · moviste ' + n : '🌬 Soplido'); }
+    else if (lv === 2) { const n = pushCone(pl.pos, f, cfg.push, 9); const sp = 14; pl.vel.x = f.x * sp; pl.vel.z = f.z * sp; S.dash = 0.28; S.dashDir = f.clone(); keep(sp); airFx(pl.pos.clone(), f, 'rafaga'); say(n ? '🌬 ¡Ráfaga! · moviste ' + n : '🌬 ¡Ráfaga!', cfg.css); }
+    else tornado(false);
+    addXp(3);
+  }
+  function keep(sp) { try { if (self.HM_PESO && HM_PESO.L) HM_PESO.L.takeoff = Math.max(HM_PESO.L.takeoff || 0, sp); } catch (e) {} }
+  function tornado(inAir) {
+    const cfg = L(); S.tor = inAir ? 0.95 : 1.1; S.torP = pl.pos.clone(); pl.ground = false; pl.jumped = true; pl.trick = true; pl.vel.y = Math.max(pl.vel.y, inAir ? 11 : 14); pl.vel.x *= 0.5; pl.vel.z *= 0.5; try { setState('air'); } catch (e) {}
+    pushCone(pl.pos, fwdOf(pl.face), 7, cfg.push * 0.7, true); airFx(pl.pos.clone(), fwdOf(pl.face), 'tornado');
+    try { AN.spinDur = 0.9; AN.spinT = 1e-4; } catch (e) {}
+    // el lobo cerca sube contigo
+    const D = dog(), A = self.HM_LOBOC && HM_LOBOC.S && HM_LOBOC.S.A;
+    if (D && A && Math.hypot(D.pos.x - pl.pos.x, D.pos.z - pl.pos.z) < 6 && D.g && D.g.visible) { A.vel.y = Math.max(A.vel.y || 0, 11); A.ground = false; say('🌪 ¡Tornado! El lobo sube contigo', cfg.css); }
+    else say('🌪 ¡Tornado!', cfg.css);
+  }
+  // si manejas al lobo: salto de viento (una vez por salto, más alto con el nivel)
+  function wolfWind() {
+    const H = HX(), A = H && H.A; if (!A) return; if (!A.ground && S.airUses >= 1) return; S.cd = 0.3; S.airUses++;
+    A.vel.y = Math.max(A.vel.y || 0, (A.jumpV || 8) * (1.05 + 0.12 * SV.lv)); A.ground = false; A.arc = null;
+    const D = dog(); if (D) airFx(D.pos.clone(), fwdOf(D.face || 0), 'impulso'); try { petVoice(D, 'yip', 0.35); } catch (e) {} say('🐺🌬 Salto de viento'); addXp(2);
+  }
+
+  /* =============== planeo y corrientes =============== */
+  function glideTick(dt) {
+    const cfg = L(); const air = !pl.ground && !pl.pj && !pl.cl && pl.state !== 'climb' && pl.state !== 'colgado' && pl.state !== 'anclado';
+    if (!air) { S.airT = 0; if (S.glide) endGlide(); S.gLeft = cfg.glideT; S.airUses = 0; return; }
+    S.airT += dt;
+    const want = jumpHeld() && S.airT > 0.22 && pl.vel.y < -0.5 && S.gLeft > 0 && S.tor <= 0;
+    if (want && !S.glide) { S.glide = true; S.gT = 0; const F = FX(); if (F) { F.whoosh(1200, 500, 0.6, 0.05); F.tone(988, 0.2, 'sine', 0.025); } }
+    if (S.glide && (!want)) endGlide();
+    if (!S.glide) return;
+    S.gT += dt; S.gLeft -= dt; S.xpT += dt; if (S.xpT > 1) { S.xpT = 0; addXp(1); }
+    // cae lento y sigue adelante (o hacia donde empujas)
+    pl.vel.y = Math.max(pl.vel.y, -cfg.fall);
+    const f = fwdOf(pl.face), hs = Math.hypot(pl.vel.x, pl.vel.z), sp = Math.max(hs, 6 + SV.lv * 1.6);
+    pl.vel.x = lerp(pl.vel.x, f.x * sp, 1 - Math.exp(-dt * 2.5)); pl.vel.z = lerp(pl.vel.z, f.z * sp, 1 - Math.exp(-dt * 2.5)); keep(sp);
+    for (const C of S.cols) if (C.m.visible && Math.hypot(pl.pos.x - C.x, pl.pos.z - C.z) < C.r && pl.pos.y < C.y0 + C.h + 2) { pl.vel.y = Math.min(9, pl.vel.y + dt * (24 + SV.lv * 6)); S.gLeft = Math.min(cfg.glideT, S.gLeft + dt * 2); }
+    if (Math.random() < dt * 10 && FX()) FX().spark(cfg.col, pl.pos.clone().add(V(0, 1.1, 0)), V(-pl.vel.x * 0.2, 0.3, -pl.vel.z * 0.2), 1, 0.3, 0.5, 0, 0.4);
+  }
+  function endGlide() { S.glide = false; }
+  // corriente sin planear: igual te levanta un poco (Nv 2 y 3)
+  function colsTick(dt) { if (S.glide || pl.ground || SV.lv < 2) return; for (const C of S.cols) if (C.m.visible && Math.hypot(pl.pos.x - C.x, pl.pos.z - C.z) < C.r && pl.pos.y < C.y0 + C.h) pl.vel.y = Math.min(7, pl.vel.y + dt * 14); }
+  function dashTick(dt) {
+    if (S.dash > 0) { S.dash -= dt; const d = S.dashDir; if (d) { const sp = Math.max(Math.hypot(pl.vel.x, pl.vel.z), 13); pl.vel.x = d.x * sp; pl.vel.z = d.z * sp; keep(sp); } if (Math.random() < dt * 30 && FX()) FX().spark(L().col, pl.pos.clone().add(V(0, 0.9, 0)), V(0, 0.4, 0), 1, 0.4, 0.35, 0, 0.3); }
+    if (S.tor > 0) { S.tor -= dt; if (S.torP && FX() && Math.random() < dt * 40) { const a = rnd(0, Math.PI * 2), r = rnd(0.6, 1.6); FX().spark(Math.random() < 0.3 ? 0xffffff : L().col, V(pl.pos.x + Math.sin(a) * r, pl.pos.y + rnd(-0.5, 1.5), pl.pos.z + Math.cos(a) * r), V(Math.cos(a) * 4, 3, -Math.sin(a) * 4), 1, 0.35, 0.5, 0, 0.2); }
+      if (S.tor > 0.4) pl.vel.y = Math.max(pl.vel.y, 9); }
+    if (S.lift && S.lift.t > 0) { S.lift.t -= dt; pl.vel.y = Math.max(pl.vel.y, S.lift.v); }
+  }
+
+  /* =============== botón, tecla, panel y HUD =============== */
+  const css = document.createElement('style');
+  css.textContent =
+    '#bAire{position:fixed;z-index:41;right:calc(204px + env(safe-area-inset-right,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));width:64px;height:64px;border-radius:50%;color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;touch-action:none;user-select:none;-webkit-user-select:none;font:700 11px system-ui,sans-serif;border:2px solid rgba(191,239,255,.7);background:radial-gradient(circle at 50% 40%,rgba(40,90,120,.75),rgba(10,24,36,.82))}' +
+    '#bAire b{font-size:21px}#bAire.down{transform:scale(.92)}#bAire.lv2{border-color:#7fd8ff;box-shadow:0 0 10px rgba(127,216,255,.5)}#bAire.lv3{border-color:#4fb8ff;box-shadow:0 0 16px rgba(120,200,255,.8)}#bAire .pp{display:flex;gap:3px;margin-top:2px}#bAire .pp u{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.25)}#bAire .pp u.f{background:#bfefff}' +
+    'html.hm-aire.touch #bAire{display:flex}html.hm-foto #bAire,html.hm-rep #bAire{visibility:hidden!important}' +
+    '#aiHud{position:fixed;left:50%;transform:translateX(-50%);top:calc(80px + env(safe-area-inset-top,0px));z-index:40;font:600 11px system-ui,sans-serif;color:#dff6ff;background:rgba(10,24,36,.5);border:1px solid rgba(191,239,255,.35);border-radius:12px;padding:2px 9px;display:none;pointer-events:none;white-space:nowrap}html.hm-aire #aiHud{display:block}#aiHud i{display:inline-block;width:46px;height:4px;margin-left:6px;border-radius:2px;background:rgba(255,255,255,.15);vertical-align:middle;overflow:hidden}#aiHud i u{display:block;height:100%;background:#bfefff}';
+  document.head.appendChild(css);
+  const btn = document.createElement('button'); btn.type = 'button'; btn.id = 'bAire'; btn.setAttribute('aria-label', 'Usar el aire'); btn.innerHTML = '<b>🌬</b><span>Aire</span><div class="pp"><u></u><u></u><u></u></div>'; document.body.appendChild(btn);
+  for (const ev of ['pointerdown', 'mousedown']) btn.addEventListener(ev, e => e.stopPropagation());
+  let lastTouch = 0;
+  btn.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); lastTouch = performance.now(); btn.classList.add('down'); use(); }, { passive: false });
+  btn.addEventListener('touchend', e => { e.preventDefault(); btn.classList.remove('down'); }, { passive: false });
+  btn.addEventListener('click', e => { e.preventDefault(); if (performance.now() - lastTouch > 700) use(); try { canvas.focus({ preventScroll: true }); } catch (er) {} });
+  addEventListener('keydown', e => { if (e.code === 'KeyK' && !e.repeat && !/INPUT|TEXTAREA/.test((e.target && e.target.tagName) || '') && active()) { e.preventDefault(); use(); } });
+  const hud = document.createElement('div'); hud.id = 'aiHud'; document.body.appendChild(hud);
+  let drawT = 0;
+  function draw() {
+    const cfg = L(); btn.className = 'lv' + SV.lv; btn.querySelectorAll('.pp u').forEach((u, i) => u.classList.toggle('f', i < SV.lv));
+    btn.querySelector('span').textContent = wolfOn() ? 'Viento' : cfg.n;
+    const nx = SV.lv < 3 ? Math.round(100 * (SV.xp - XPN[SV.lv]) / (XPN[SV.lv + 1] - XPN[SV.lv])) : 100;
+    const g = S.glide ? ' · planeando' : '';
+    hud.innerHTML = '🌬 Aire Nv ' + SV.lv + ' · ' + cfg.n + g + '<i><u style="width:' + cl(S.glide ? 100 * S.gLeft / cfg.glideT : nx, 0, 100) + '%;background:' + cfg.css + '"></u></i>';
+  }
+  try {
+    if (self.HM_SALA && HM_SALA.S) (HM_SALA.S.extra || (HM_SALA.S.extra = [])).push({
+      html: () => '<h4 style="margin-top:12px">🌬 Aire (elemento)</h4><div class="r"><span>Poder de aire y planeo</span>' +
+        `<button type="button" data-ai="1" class="${CFG.on ? 'on' : ''}">Encendido</button><button type="button" data-ai="0" class="${CFG.on ? '' : 'on'}">Apagado</button></div>` +
+        '<div class="r"><span>Nivel para probar</span>' + [1, 2, 3].map(n => `<button type="button" data-ailv="${n}" class="${SV.lv === n ? 'on' : ''}">${n} ${LV[n].n}</button>`).join('') + '</div>',
+      click: b => {
+        if (b.dataset.ai !== undefined) { CFG.on = b.dataset.ai === '1'; try { localStorage.setItem('hm-aire-on', CFG.on ? '1' : '0'); } catch (e) {} return true; }
+        if (b.dataset.ailv !== undefined) { setLv(+b.dataset.ailv); SV.got = true; save(); return true; }
+        return false;
+      }
+    });
+  } catch (e) {}
+
+  /* =============== cada cuadro =============== */
+  const prevF = self.HM_FRAME;
+  self.HM_FRAME = (dt, now) => {
+    if (prevF) prevF(dt, now);
+    try {
+      const on = active(); document.documentElement.classList.toggle('hm-aire', on);
+      if (!S.built && on) build();
+      if (!S.built) return;
+      auraTick(dt, now);
+      if (!on) { S.glide = false; S.dash = 0; S.tor = 0; return; }
+      const who = wolfOn() ? 'lobo' : 'nino'; if (who !== S.lastWho) { S.lastWho = who; S.airUses = 0; S.glide = false; }
+      S.cd = Math.max(0, S.cd - dt);
+      if (wolfOn()) { const A = HX() && HX().A; if (A && A.ground) S.airUses = 0; }
+      else { glideTick(dt); colsTick(dt); dashTick(dt); }
+      drawT -= dt; if (drawT <= 0) { drawT = 0.15; draw(); }
+      if (SV.lv > 1 && Math.random() < dt * 0.4 * SV.lv && FX() && !wolfOn()) FX().spark(L().col, pl.pos.clone().add(V(rnd(-0.4, 0.4), rnd(0.2, 1.6), rnd(-0.4, 0.4))), V(0, 0.8, 0), 1, 0.2, 0.8, -0.2, 0.2);
+    } catch (e) { if (!S.err) { S.err = 1; console.error('Aire', e); } }
+  };
+  self.HM_AIRE = { SV, CFG, S, use, grant, setLv, LV, glide: () => S.glide, active, addCol };
+})();
+} catch (e) { console.error('Aire', e); }
+
+try {   // Etapa 3 · boceto del mapa nuevo (17 dic 2026)
+/* Un boceto con cajas del mapa del documento de diseño: un solo mapa conectado y no muy grande (140 × 140 m), en el aire del laboratorio,
+   a 300 m al oeste de la sala (centro x −300, z 320, a 20 m de altura). Es para probar recorridos, no el aspecto final.
+   · Al medio, La Grieta: un tajo de 8 m de ancho y 5 m de hondo (más hondo, la red del laboratorio te saca antes). Se cruza por una viga caída (antena vieja), por barras de mono
+     o lanzado por el lobo (✦ Juntos lejos del lobo = lanzar). Se sale por rocas en escalera dentro del tajo.
+   · Al este, el templo: base, seis columnas (anclarse y trepar: tree), dos techos para correr, barras bajo los techos (bar),
+     escalera de rocas por detrás para subir al techo, altar al centro (la etapa 5 lo usa) y un poste de farol para el Farero.
+   · Al norte, Cumbres de antenas: pilares de roca que suben de 2 en 2 m hasta la cumbre a 16 m, con antenas muertas (postes para
+     anclarse y trepar) y dos pasos largos: el primero se cruza columpiándose en dos barras o planeando sobre una corriente de aire,
+     el segundo trepando una antena alta o subiendo por otra corriente. Arriba, el faro apagado (la etapa 4 lo usa).
+   · Al sur, lugares marcados para después: Lagos (agua), Bosque de raíces (tierra) y Fábrica (fuego); al oeste el Corazón de la sombra.
+     Restos del mundo de antes: un auto bajo musgo, pantallas apagadas, cables entre postes.
+   · Puntos de control: el inicio, el techo del templo, el pilar grande y la cumbre. Si caes fuera del mapa vuelves al último.
+   · 🗺 → «🏔 Mapa nuevo (boceto)». Se apaga en 🎯 «🏔 Mapa nuevo», con localStorage hm-mapa=0 o ?mapa=0.
+   · self.HM_MAPA = { S, CFG, MX, MZ, LY, go, inside, P, ck } — P tiene los puntos que usan las etapas 4 y 5 (faro, altar, farol, grieta). */
+if (self.HM_PISTA) (() => {
+  const T = THREE, V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0);
+  const LY = 20, MX = -300, MZ = 320, HALF = 70;
+  const say = t => { try { flash(t, '#cfe3ff'); } catch (e) {} };
+  const inLab = () => !!(self.HM_LAB && HM_LAB.S && HM_LAB.S.on);
+  const qs = (() => { try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(''); } })();
+  const CFG = { on: (() => { try { return qs.get('mapa') !== '0' && localStorage.getItem('hm-mapa') !== '0'; } catch (e) { return true; } })() };
+  const S = { built: false, here: false, ck: null, ckName: '', labels: [], fall: 0, seen: {} };
+
+  // colores del boceto: cada cosa con su color, para leer el recorrido de un vistazo
+  const C = { suelo: 0x6f7d5a, suelo2: 0x66744f, roca: 0x8a7e6c, rocaO: 0x5f564a, grieta: 0x2b2a30, piedra: 0xb7ad98, piedraO: 0x938a77,
+    metal: 0x7d8790, metalO: 0x59626b, barra: 0x3a3f46, musgo: 0x5d6b4a, musgo2: 0x6f7f58, pantalla: 0x1c2128, agua: 0x4a86b0,
+    raiz: 0x6a4a33, fabrica: 0x77777f, sombra: 0x241c30, faro: 0xd9cfa6, altar: 0xc9b98f };
+  function bx(x, y, z, w, h, d, c, o) { const b = addBox(MX + x, LY + y, MZ + z, w, h, d, c); b.lab = 1; b.mapa = 1; b.mesh = scene.children[scene.children.length - 1]; if (o) Object.assign(b, o); return b; }
+  const W = (x, z, y) => V(MX + x, LY + (y || 0), MZ + z);   // del boceto al mundo
+
+  /* ---------- letreros que flotan (texto en una imagen) ---------- */
+  function label(text, x, y, z, sub) {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160; const g = cv.getContext('2d');
+    g.fillStyle = 'rgba(16,20,28,.55)'; g.beginPath(); if (g.roundRect) g.roundRect(8, 20, 496, 120, 28); else g.rect(8, 20, 496, 120); g.fill();
+    g.fillStyle = '#f3efe2'; g.font = 'bold 52px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, sub ? 66 : 80);
+    if (sub) { g.fillStyle = '#c9d3e6'; g.font = '34px system-ui,sans-serif'; g.fillText(sub, 256, 112); }
+    const tx = new T.CanvasTexture(cv); const sp = new T.Sprite(new T.SpriteMaterial({ map: tx, transparent: true, depthWrite: false, fog: false }));
+    sp.scale.set(8, 2.5, 1); sp.position.copy(W(x, z, y)); sp.renderOrder = 990; sp.visible = false; scene.add(sp); S.labels.push(sp); return sp;
+  }
+
+  /* ---------- un poste de antena (tronco para anclarse y trepar) con travesaños ---------- */
+  function antena(x, z, y0, h, bars) {
+    bx(x, y0, z, 0.5, h, 0.5, C.metal, { tree: true, antena: 1 });
+    (bars || []).forEach(([dy, len, eje]) => bx(x, y0 + dy, z, eje === 'z' ? 0.14 : len, 0.14, eje === 'z' ? len : 0.14, C.barra, { bar: true }));
+    // platillo viejo (solo se ve)
+    const m = new T.Mesh(new T.CylinderGeometry(0.9, 0.2, 0.35, 12), new T.MeshLambertMaterial({ color: C.metalO, flatShading: true }));
+    m.position.copy(W(x + 0.45, z, y0 + h - 1.2)); m.rotation.z = -1.0; scene.add(m);
+  }
+
+  function build() {
+    if (S.built) return; S.built = true;
+    /* --- suelo: dos mitades con La Grieta al medio --- */
+    bx(-37, -1, 0, 66, 1, 140, C.suelo); bx(37, -1, 0, 66, 1, 140, C.suelo2);
+    bx(0, -1, -55, 8, 1, 30, C.suelo); bx(0, -1, 55, 8, 1, 30, C.suelo);
+    /* --- La Grieta: fondo, paredes y salidas --- */
+    bx(0, -6, 0, 8, 1, 80, C.grieta);
+    bx(-5, -6, 0, 2, 5, 80, C.rocaO); bx(5, -6, 0, 2, 5, 80, C.rocaO); bx(0, -6, -41, 8, 5, 2, C.rocaO); bx(0, -6, 41, 8, 5, 2, C.rocaO);
+    [[-2.6, 25, 1], [2.6, -25, -1]].forEach(([x, z, s]) => { bx(x, -5, z, 2.4, 1.7, 3, C.roca); bx(x, -5, z + 3 * s, 2.4, 3.3, 3, C.roca); });
+    // cruces: viga (antena caída), barras de mono, postes con cable
+    bx(0, -0.4, -18, 9.2, 0.4, 0.45, C.metal, { viga: 1 });
+    bx(-6, 0, 12, 0.6, 5, 0.6, C.metal, { tree: true }); bx(6, 0, 12, 0.6, 5, 0.6, C.metal, { tree: true });
+    [-2.6, 0, 2.6].forEach(x => bx(x, 3.6, 12, 0.14, 0.14, 2.6, C.barra, { bar: true }));
+    bx(-5.4, 4.6, 12, 0.6, 0.14, 0.14, C.barra); bx(5.4, 4.6, 12, 0.6, 0.14, 0.14, C.barra);
+    /* --- el templo (este) --- */
+    bx(20, 0, 0, 16, 0.8, 16, C.piedra);                                   // base
+    bx(20, 0, 8.8, 6, 0.4, 1.6, C.piedraO);                                // escalón de entrada
+    for (const x of [13.5, 20, 26.5]) for (const z of [-6.5, 6.5]) bx(x, 0.8, z, 1, 6.2, 1, C.piedraO, { tree: true, columna: 1 });
+    bx(20, 7, -5, 17, 0.6, 6, C.piedra, { techo: 1 }); bx(20, 7, 5, 17, 0.6, 6, C.piedra, { techo: 1 });   // dos techos para correr
+    [15, 20, 25].forEach(x => bx(x, 6.5, 0, 0.14, 0.14, 4.2, C.barra, { bar: true }));                      // barras entre los techos
+    bx(20, 0.8, 0, 2.4, 1, 1.4, C.altar, { altar: 1 });                                                       // altar
+    [[30, -4, 1.4], [30, -1, 2.8], [30, 2, 4.2], [30, 5, 5.6]].forEach(([x, z, h]) => bx(x, 0, z, 2, h, 2, C.roca));   // escalera al techo
+    bx(10, 0, 11, 0.4, 3.2, 0.4, C.metal); bx(10.45, 3, 11, 1.1, 0.12, 0.12, C.metal);                        // poste del farol (Farero)
+    /* --- Cumbres de antenas (norte) --- */
+    const pil = [[20, -19, 6, 2], [20, -27, 5, 4], [13, -33, 5, 6], [13, -40.5, 5, 8], [4, -48, 7, 10], [-13, -52, 7, 8], [-26, -60, 5, 12]];
+    pil.forEach(([x, z, s, h], i) => { bx(x, 0, z, s, h, s, i % 2 ? C.roca : C.rocaO, { pilar: i + 1 }); });
+    bx(-44, 0, -56, 12, 16, 12, C.rocaO, { cumbre: 1 });                                                     // la cumbre
+    // paso largo 1 (pilar grande → pilar 6): dos barras para columpiarse o planear sobre la corriente
+    antena(-2, -45.5, 0, 13, [[11.2, 3, 'z']]); antena(-6.5, -50.5, 0, 12, [[10.4, 3, 'z']]);
+    // paso 2 (pilar 6 → pilar 7): una antena en medio para anclarse
+    antena(-20, -57, 0, 15, [[12.2, 2.4, 'x']]);
+    // paso 3 (pilar 7 → cumbre): antena alta junto a la cumbre para trepar, o corriente
+    antena(-36.6, -61, 0, 20, [[14, 2, 'z'], [17.5, 2, 'x']]);
+    // el faro apagado en la cumbre: poste, travesaños y la lámpara (la etapa 4 la enciende)
+    bx(-44, 16, -56, 1.2, 9, 1.2, C.metal, { tree: true, faro: 1 }); bx(-44, 20, -56, 4, 0.14, 0.14, C.barra, { bar: true }); bx(-44, 23, -56, 0.14, 0.14, 4, C.barra, { bar: true });
+    S.lamp = bx(-44, 25, -56, 2.2, 1.6, 2.2, C.faro, { faroLamp: 1 });
+    // bosque de antenas muertas (algunas para jugar, otras de paisaje)
+    [[-56, -42, 16], [-60, -64, 20], [-30, -40, 11], [-50, -30, 13], [30, -50, 15], [40, -34, 10], [-14, -66, 18]].forEach(([x, z, h], i) => antena(x, z, 0, h, i % 2 ? [[h - 3, 2.2, 'x']] : []));
+    // atajo: una corriente junto al primer pilar sube a una cornisa del pilar 3
+    bx(16.8, 4.6, -33, 1.4, 0.4, 3, C.roca);
+    /* --- sur: lugares para después --- */
+    bx(-40, 0, 52, 24, 0.06, 16, C.agua);                                                                     // Lagos
+    [[-3, 52], [3, 56], [-2, 61]].forEach(([x, z], i) => { bx(x - 1.6, 0, z, 0.7, 3.4 + i, 0.7, C.raiz, { tree: true }); bx(x + 1.6, 0, z, 0.7, 3.4 + i, 0.7, C.raiz, { tree: true }); bx(x, 3.2 + i, z, 3.9, 0.3, 0.7, C.raiz); });   // arcos de raíces
+    bx(40, 0, 54, 14, 5, 10, C.fabrica); bx(46, 5, 50, 2, 9, 2, C.metalO); bx(34, 0, 46, 3, 2.2, 3, C.metalO);   // Fábrica
+    bx(-58, 0, -6, 9, 0.06, 9, C.sombra);                                                                     // Corazón de la sombra
+    /* --- restos del mundo de antes --- */
+    bx(-20, 0, 20, 4.2, 1.4, 2, C.musgo); bx(-20, 1.4, 20, 2.4, 0.7, 1.8, C.musgo2);                          // auto bajo musgo
+    bx(-26, 0, 2, 3, 2, 0.25, C.pantalla); bx(-30, 0, -6, 2.4, 1.6, 0.25, C.pantalla); bx(-24, 0, -12, 0.25, 1.8, 2.6, C.pantalla);   // pantallas apagadas
+    bx(-16, 0, -28, 0.4, 4.5, 0.4, C.metal); bx(-16, 0, -36, 0.4, 4.5, 0.4, C.metal); bx(-16, 4.1, -32, 0.12, 0.12, 8, C.barra, { bar: true });   // cable entre postes
+    /* --- letreros --- */
+    label('La Grieta', 0, 6, 0, 'cruza: viga · barras · lanzado');
+    label('Templo', 20, 11, 0, 'columnas, techos y cuerdas');
+    label('Cumbres de antenas', 4, 16, -48, 'salta, planea, sube');
+    label('Faro apagado', -44, 30, -56, 'la guardiana espera');
+    label('Lagos', -40, 4, 52, 'después · agua');
+    label('Bosque de raíces', 0, 9, 56, 'después · tierra');
+    label('Fábrica', 40, 16, 54, 'después · fuego');
+    label('Corazón de la sombra', -58, 4, -6, 'después');
+    /* --- corrientes de aire (las del aire, etapa 2) --- */
+    const A = self.HM_AIRE; if (A && A.addCol) {
+      A.addCol(MX - 4.5, MZ - 50, LY, 16, 3.2, inside);       // paso largo 1
+      A.addCol(MX - 33, MZ - 58, LY, 22, 3, inside);          // pilar 7 → cumbre
+      A.addCol(MX + 26, MZ - 26, LY, 8, 1.8, inside);         // atajo al pilar 3
+    }
+    // puntos de control
+    S.cks = [
+      { n: 'el inicio', x: -14, z: 8, y: 0, r: 4, face: Math.PI / 2 },
+      { n: 'el techo del templo', x: 20, z: 5, y: 7.6, r: 6, face: 0 },
+      { n: 'el pilar grande', x: 4, z: -48, y: 10, r: 3.5, face: -Math.PI / 2 },
+      { n: 'la cumbre', x: -44, z: -52, y: 16, r: 6, face: Math.PI }
+    ];
+    S.ck = S.cks[0];
+  }
+
+  const inside = () => Math.abs(pl.pos.x - MX) < HALF + 6 && Math.abs(pl.pos.z - MZ) < HALF + 6;
+  function place(ck) {
+    const c = ck || S.ck || S.cks[0], p = W(c.x, c.z, c.y + 0.05);
+    pl.pos.copy(p); pl.vel.set(0, 0, 0); pl.pj = null; pl.cl = null; pl.ground = true; pl.face = c.face;
+    try { setState('idle'); cam.cur.set(p.x, p.y + 1.5, p.z); cam.yaw = c.face + Math.PI; cam.pitch = 0.3; } catch (e) {}
+    try { const D = self.HM_CEAPI && HM_CEAPI.wolfObj ? HM_CEAPI.wolfObj() : null; if (D && D.pos) { D.pos.set(p.x - 1.4, p.y, p.z + 0.9); if (D.vel) D.vel.set(0, 0, 0); } } catch (e) {}
+  }
+  function go(ck) {
+    if (!CFG.on) { say('🏔 El mapa nuevo está apagado · enciéndelo en 🎯'); return; }
+    S.here = true; if (!inLab()) try { HM_LAB.enter(); } catch (e) {}
+    build(); place(typeof ck === 'string' ? S.cks.find(c => c.n === ck) : null);
+    say('🏔 Mapa nuevo (boceto) · la Grieta al medio, el templo al este y las Cumbres al norte');
+  }
+
+  function ckTick() {
+    if (!pl.ground) return;
+    for (const c of S.cks) if (c !== S.ck && Math.hypot(pl.pos.x - (MX + c.x), pl.pos.z - (MZ + c.z)) < c.r && Math.abs(pl.pos.y - (LY + c.y)) < 0.6) {
+      S.ck = c; say('📍 Punto de control: ' + c.n);
+      if (c.n === 'la cumbre' && !S.seen.cumbre) { S.seen.cumbre = 1; try { const F = self.HM_FX2; if (F) F.chord([523, 659, 784], 0.12); } catch (e) {} }
+    }
+  }
+
+  /* ---------- cada cuadro ---------- */
+  const prevF = self.HM_FRAME;
+  self.HM_FRAME = (dt, now) => {
+    if (prevF) prevF(dt, now);
+    try {
+      if (!S.built) return;
+      const ins = inLab() && inside(); if (pl.ground || ins) S.here = ins;   // si saltas fuera del borde sigues «aquí» hasta tocar suelo
+      const on = inLab() && S.here;
+      for (const sp of S.labels) sp.visible = on && sp.position.distanceTo(pl.pos) < 70;
+      if (!on) return;
+      if (self.HM_SALA && HM_SALA.REP && HM_SALA.REP.on) return;
+      ckTick();
+      if (pl.pos.y < LY - 6) { place(); S.here = true; say('De vuelta a ' + S.ck.n); }
+      // la lámpara del faro late apagada, como esperando
+      if (S.lampM === undefined) { S.lampM = S.lamp && S.lamp.mesh || null; if (S.lampM) { S.lampM.material = S.lampM.material.clone(); } }
+      if (S.lampM && !(self.HM_FARO && HM_FARO.lit && HM_FARO.lit())) { const k = 0.25 + 0.15 * Math.sin(now * 1.4); if (S.lampM.material.emissive) S.lampM.material.emissive.setRGB(k * 0.4, k * 0.35, k * 0.25); }
+    } catch (e) { if (!S.err) { S.err = 1; console.error('Mapa', e); } }
+  };
+
+  try { const Z = self.HM_ZONAS_EXTRA; if (Z && CFG.on) Z.unshift(['🏔 Mapa nuevo (boceto)', () => go()]); } catch (e) {}
+  try {
+    if (self.HM_SALA && HM_SALA.S) (HM_SALA.S.extra || (HM_SALA.S.extra = [])).push({
+      html: () => '<h4 style="margin-top:12px">🏔 Mapa nuevo (boceto)</h4><div class="r"><span>Grieta, templo y Cumbres</span>' +
+        `<button type="button" data-mp="1" class="${CFG.on ? 'on' : ''}">Encendido</button><button type="button" data-mp="0" class="${CFG.on ? '' : 'on'}">Apagado</button></div>` +
+        (CFG.on ? '<div class="r"><span>Ir a</span>' + ['el inicio', 'el techo del templo', 'el pilar grande', 'la cumbre'].map(n => `<button type="button" data-mpgo="${n}">${n}</button>`).join('') + '</div>' : ''),
+      click: b => {
+        if (b.dataset.mp !== undefined) { CFG.on = b.dataset.mp === '1'; try { localStorage.setItem('hm-mapa', CFG.on ? '1' : '0'); } catch (e) {} const Z = self.HM_ZONAS_EXTRA; if (Z) { const i = Z.findIndex(z => z[0].startsWith('🏔')); if (CFG.on && i < 0) Z.unshift(['🏔 Mapa nuevo (boceto)', () => go()]); if (!CFG.on && i >= 0) Z.splice(i, 1); } return true; }
+        if (b.dataset.mpgo !== undefined) { go(); place(S.cks.find(c => c.n === b.dataset.mpgo)); S.ck = S.cks.find(c => c.n === b.dataset.mpgo) || S.ck; return true; }
+        return false;
+      }
+    });
+  } catch (e) {}
+
+  self.HM_MAPA = { S, CFG, MX, MZ, LY, HALF, go, place, inside, build, W,
+    P: { faro: W(-44, -56, 16), lamp: W(-44, -56, 25.8), altar: W(20, 0, 1.8), farol: W(10.9, 11, 3), grieta: W(0, 0, 0), templo: W(20, 0, 0.8), cumbre: W(-44, -52, 16), inicio: W(-14, 8, 0) },
+    ck: () => S.ck };
+})();
+} catch (e) { console.error('57-mapa-nuevo', e); }
+
+try {   // Etapa 4 · la sombra y el primer faro, con la guardiana halcón (17 dic 2026)
+/* En el mapa nuevo (57), las Cumbres de antenas están tomadas por la sombra hasta que se enciende su faro.
+   · SOMBRA: las Cumbres se ven apagadas (los colores se oscurecen) y hay 14 manchas de sombra sobre pilares y suelo.
+     Una mancha se purifica si el niño o el lobo la pisan con el lazo entero (los dos dentro de la luz). Sin el lazo, la sombra te empuja.
+   · LA GUARDIANA: un halcón de sombra duerme sobre la lámpara del faro. Despierta cuando subes cerca, vuela en círculos y se lanza
+     en picada sobre quien manejas: muévete cuando se lance (una línea morada marca dónde cae). Si falla, queda atrapada en el suelo
+     unos segundos: toca ✦ Juntos cerca de ella con el lobo dentro de la luz y el lazo la golpea con luz. Tres golpes y se libera.
+     Si te alcanza te empuja (no hay vida que perder; si caes, vuelves al punto de control).
+   · EL FARO: la guardiana libre vuela a la lámpara y el faro se enciende: la sombra se va de las Cumbres en una onda, vuelven los
+     colores, el 👁 espíritu sube a 1 y el aire crece al nivel 2 (Ráfaga). Queda guardado (hm-faro1).
+   · 🎯 «🗼 Sombra y primer faro»: encender/apagar la etapa y «Apagar el faro otra vez» para volver a probar. localStorage hm-faro=0 o ?faro=0.
+   · self.HM_FARO = { S, SV, CFG, lit, light, reset, hawk } · self.HM_ESPIRITU = { SV, add } (👁, lo usan las etapas siguientes). */
+if (self.HM_PISTA) (() => {
+  const T = THREE, V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0);
+  const cl = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + Math.random() * (b - a);
+  const say = (t, c) => { try { flash(t, c || '#d9c8ff'); } catch (e) {} };
+  const inLab = () => !!(self.HM_LAB && HM_LAB.S && HM_LAB.S.on);
+  const M = () => self.HM_MAPA, FX = () => self.HM_FX2, DU = () => self.HM_DOSUNO;
+  const qs = (() => { try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(''); } })();
+  const CFG = { on: (() => { try { return qs.get('faro') !== '0' && localStorage.getItem('hm-faro') !== '0'; } catch (e) { return true; } })(), hp: 3 };
+  const load = (k, d) => { try { return Object.assign(d, JSON.parse(localStorage.getItem(k) || '{}')); } catch (e) { return d; } };
+  const SV = load('hm-faro1', { lit: false, pur: [] });
+  const SP = self.HM_ESPIRITU = { SV: load('hm-espiritu', { lv: 0 }), add(n, why) { SP.SV.lv = Math.max(0, SP.SV.lv + n); try { localStorage.setItem('hm-espiritu', JSON.stringify(SP.SV)); } catch (e) {} if (n > 0) say('👁 Tu espíritu sube a ' + SP.SV.lv + (why ? ' · ' + why : ''), '#ffe9a8'); } };
+  const save = () => { try { localStorage.setItem('hm-faro1', JSON.stringify(SV)); } catch (e) {} };
+  const S = { built: false, patches: [], tinted: [], shade: SV.lit ? 0 : 1, light: null, hawk: null, said: {}, wave: -1, near: false };
+  const wolfOn = () => { try { return !!(self.HMX && HMX.HMC && HMX.HMC.on); } catch (e) { return false; } };
+  const dog = () => { try { return PETS.find(p => p.dog) || null; } catch (e) { return null; } };
+  const lazoOk = (pad) => { const D = DU(); if (!D || !D.S) return true; return D.S.d <= D.S.R + (pad || 0); };
+  const here = () => { const m = M(); return !!(CFG.on && m && m.S.built && m.S.here && inLab()); };
+  const L = (x, z, y) => M().W(x, z, y);
+
+  /* ---------- la sombra: oscurecer las Cumbres y poner manchas ---------- */
+  const SHADE = new T.Color(0x2a2238);
+  const PATCH_AT = [[20, -19, 2], [20, -27, 4], [13, -33, 6], [13, -40.5, 8], [4, -48, 10], [-13, -52, 8], [-26, -60, 12], [-42, -54, 16], [-47, -59, 16],
+    [8, -30, 0], [-6, -40, 0], [-24, -46, 0], [-34, -66, 0], [26, -44, 0]];
+  function build() {
+    if (S.built || !M() || !M().S.built || !FX()) return; S.built = true;
+    const m = M(), F = FX();
+    // los colores de las Cumbres (todo lo del mapa al norte de z −14): materiales propios para poder oscurecerlos
+    try { for (const b of boxes) if (b.mapa && b.mesh && b.min.z < m.MZ - 14 && !b.faroLamp) { b.mesh.material = b.mesh.material.clone(); S.tinted.push({ m: b.mesh, c0: b.mesh.material.color.clone() }); } } catch (e) {}
+    // manchas
+    const pm = new T.MeshBasicMaterial({ map: F.poolTex, color: 0x140c22, transparent: true, opacity: 0.85, depthWrite: false });
+    PATCH_AT.forEach(([x, z, y], i) => {
+      const g = new T.Group(); g.position.copy(L(x, z, y + 0.04)); scene.add(g);
+      const disc = new T.Mesh(new T.CircleGeometry(1.9, 28), pm.clone()); disc.rotation.x = -Math.PI / 2; g.add(disc);
+      const w = []; for (let k = 0; k < 3; k++) { const s = new T.Sprite(new T.SpriteMaterial({ map: F.glowTex, color: 0x3a2458, transparent: true, opacity: 0.7, depthWrite: false })); s.scale.setScalar(0.9); g.add(s); w.push(s); }
+      S.patches.push({ i, g, disc, w, k: SV.lit || SV.pur.includes(i) ? 0 : 1, gone: SV.lit || SV.pur.includes(i), ph: Math.random() * 6 });
+    });
+    S.patches.forEach(p => { p.g.visible = !p.gone; });
+    // luz del faro (apagada hasta que se encienda)
+    S.light = new T.PointLight(0xffe9b0, 0, 60, 1.6); S.light.position.copy(m.P.lamp); scene.add(S.light);
+    S.halo = F.glow(0xffe9b0, 6, 0); S.halo.position.copy(m.P.lamp); S.halo.renderOrder = 994; scene.add(S.halo);
+    buildHawk();
+    if (SV.lit) setLit(true); else tint(1);
+  }
+  function tint(k) {
+    for (const t of S.tinted) { t.m.material.color.copy(t.c0).lerp(SHADE, 0.55 * k); }
+  }
+
+  /* ---------- la guardiana halcón ---------- */
+  function buildHawk() {
+    const F = FX(), g = new T.Group(); scene.add(g);
+    const dark = new T.MeshLambertMaterial({ color: 0x2b1d3f, emissive: 0x1a0a2c, flatShading: true }), dark2 = new T.MeshLambertMaterial({ color: 0x3d2a57, emissive: 0x150822, flatShading: true });
+    const body = new T.Mesh(new T.SphereGeometry(0.5, 10, 8), dark); body.scale.set(0.85, 0.75, 1.6); g.add(body);
+    const head = new T.Mesh(new T.SphereGeometry(0.33, 10, 8), dark2); head.position.set(0, 0.28, 0.78); g.add(head);
+    const beak = new T.Mesh(new T.ConeGeometry(0.11, 0.34, 6), new T.MeshLambertMaterial({ color: 0x8a7a50, flatShading: true })); beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.22, 1.12); g.add(beak);
+    const tail = new T.Mesh(new T.BoxGeometry(0.7, 0.06, 0.8), dark2); tail.position.set(0, 0.02, -0.95); g.add(tail);
+    const wings = [-1, 1].map(s => { const piv = new T.Group(); piv.position.set(0.3 * s, 0.12, 0.05); g.add(piv); const w = new T.Mesh(new T.BoxGeometry(2.3, 0.06, 0.95), dark); w.position.x = 1.15 * s; piv.add(w); const tip = new T.Mesh(new T.BoxGeometry(1.0, 0.05, 0.6), dark2); tip.position.x = 2.6 * s; tip.position.z = -0.12; piv.add(tip); return piv; });
+    const eyes = [-1, 1].map(s => { const e = F.glow(0xc06bff, 0.32, 1); e.position.set(0.15 * s, 0.36, 0.98); e.renderOrder = 997; g.add(e); return e; });
+    const aura = F.glow(0x5a2a8a, 3.4, 0.45); aura.renderOrder = 993; g.add(aura);
+    g.scale.setScalar(1.15);
+    const m = M(), perch = m.P.lamp.clone().add(V(0, 1.0, 0));
+    g.position.copy(perch);
+    S.hawk = { g, wings, eyes, aura, mats: [dark, dark2], st: SV.lit ? 'free' : 'sleep', t: 0, hp: CFG.hp, ang: 0, cd: 2, from: V(), to: V(), flap: 0, perch, vel: V(), hitT: 0 };
+  }
+  function hawkLight() {   // se vuelve de luz
+    const H = S.hawk; if (!H) return;
+    H.mats[0].color.setHex(0xf3ead2); H.mats[0].emissive.setHex(0x5a4a20); H.mats[1].color.setHex(0xffffff); H.mats[1].emissive.setHex(0x6a5a30);
+    H.eyes.forEach(e => e.material.color.setHex(0xffe9a8)); H.aura.material.color.setHex(0xffe9b0); H.aura.material.blending = T.AdditiveBlending; H.aura.material.opacity = 0.5;
+  }
+  const summit = () => { const m = M(); const c = m.P.cumbre; return Math.abs(pl.pos.x - (m.MX - 44)) < 6.5 && Math.abs(pl.pos.z - (m.MZ - 56)) < 6.5 && pl.pos.y > c.y - 0.8; };
+  function face(H, dir) { if (dir.lengthSq() < 1e-6) return; H.g.rotation.y = Math.atan2(dir.x, dir.z); H.g.rotation.x = -Math.atan2(dir.y, Math.hypot(dir.x, dir.z)) * 0.7; }
+  function hawkTick(dt, now) {
+    const H = S.hawk, m = M(), F = FX(); if (!H) return;
+    H.t += dt; H.cd = Math.max(0, H.cd - dt); H.hitT = Math.max(0, H.hitT - dt);
+    const top = m.P.faro.y, ctr = m.P.faro;
+    let flapK = 1;
+    if (H.st === 'sleep') {
+      H.g.position.copy(H.perch); H.g.rotation.set(0, Math.sin(now * 0.3) * 0.4, 0); flapK = 0.05;
+      const dh = Math.hypot(pl.pos.x - ctr.x, pl.pos.z - ctr.z);
+      if (dh < 24 && pl.pos.y > m.LY + 9) { H.st = 'wake'; H.t = 0; say('🦅 La guardiana de las Cumbres despierta', '#d9c8ff'); scream(); }
+    } else if (H.st === 'wake') {
+      H.g.position.y = H.perch.y + H.t * 4; flapK = 2;
+      if (H.t > 1.3) { H.st = 'circle'; H.t = 0; H.cd = 1.5; if (!S.said.how) { S.said.how = 1; say('Cuando se lance, muévete. Si falla, queda atrapada: ✦ Juntos cerca de ella'); } }
+    } else if (H.st === 'circle' || H.st === 'rise') {
+      H.ang += dt * 0.75; const tgt = V(ctr.x + Math.cos(H.ang) * 10, top + 9 + Math.sin(now * 0.7), ctr.z + Math.sin(H.ang) * 10);
+      const k = H.st === 'rise' ? 2.2 : 4; const dir = tgt.clone().sub(H.g.position); H.g.position.addScaledVector(dir, Math.min(1, dt * k)); face(H, V(-Math.sin(H.ang), 0, Math.cos(H.ang)));
+      if (H.st === 'rise' && (dir.length() < 3 || H.t > 1.6)) { H.st = 'circle'; H.t = 0; }
+      if (H.st === 'circle' && H.cd <= 0 && summit()) { H.st = 'aim'; H.t = 0; H.from.copy(H.g.position); }
+    } else if (H.st === 'aim') {
+      // se cuelga sobre ti, la línea marca dónde caerá
+      const p = pl.pos, side = V(p.x - ctr.x, 0, p.z - ctr.z); if (side.lengthSq() < 0.5) side.set(1, 0, 0); side.normalize();
+      const want = V(p.x + side.x * 7, p.y + 7, p.z + side.z * 7); H.g.position.lerp(want, Math.min(1, dt * 3)); face(H, p.clone().sub(H.g.position)); flapK = 1.6;
+      if (H.t < 0.75) H.to.set(p.x, Math.max(top, p.y), p.z);   // el último cuarto de segundo ya no te sigue: hay tiempo para moverse
+      if (Math.random() < dt * 14 && F) F.ray(H.g.position.clone(), H.to.clone().add(V(0, 0.1, 0)), 0x9a4ad8, 0.05, 0.12);
+      H.eyes.forEach(e => e.scale.setScalar(0.32 + 0.25 * Math.sin(H.t * 18)));
+      if (H.t > 1.0) { H.st = 'dive'; H.t = 0; H.from.copy(H.g.position); try { F.whoosh(300, 1400, 0.5, 0.06); F.tone(220, 0.25, 'sawtooth', 0.03); } catch (e) {} }
+    } else if (H.st === 'dive') {
+      const dir = H.to.clone().sub(H.g.position), d = dir.length(); flapK = 0.1;
+      H.g.position.addScaledVector(dir.normalize(), Math.min(d, 24 * dt)); face(H, dir);
+      const hp = pl.pos.clone().add(V(0, 0.9, 0));
+      if (H.g.position.distanceTo(hp) < 1.45 && H.hitT <= 0) { hitKid(H); H.st = 'rise'; H.t = 0; H.cd = 2.6; }
+      else if (d < 0.25) { H.st = 'stuck'; H.t = 0; H.g.position.y = top + 0.35; say('¡Quedó atrapada! ✦ Juntos cerca de ella, con el lobo en la luz', '#ffe3a0'); if (F) { F.wave(H.g.position.clone(), 0x7a4ab8, 3, 0.6); F.tone(110, 0.4, 'sawtooth', 0.04); } }
+    } else if (H.st === 'stuck') {
+      flapK = 0.35; H.g.rotation.x = 0; H.g.position.y = top + 0.35 + Math.abs(Math.sin(H.t * 9)) * 0.08;
+      if (Math.random() < dt * 10 && F) F.spark(0x5a2a8a, H.g.position.clone(), V(0, 1.5, 0), 1, 0.3, 0.8, -0.5, 0.7);
+      if (H.t > 3.6) { H.st = 'rise'; H.t = 0; H.cd = 1.8; say('Se soltó · espera la próxima picada'); }
+    } else if (H.st === 'freed') {
+      const tgt = m.P.lamp.clone().add(V(0, 2.4, 0)); H.g.position.lerp(tgt, Math.min(1, dt * 1.6)); face(H, tgt.clone().sub(H.g.position)); flapK = 1.4;
+      if (H.t > 1.6 && !SV.lit) light();
+    } else if (H.st === 'free') {
+      H.ang += dt * 0.5; const tgt = V(ctr.x + Math.cos(H.ang) * 14, top + 14 + Math.sin(now * 0.5) * 2, ctr.z + Math.sin(H.ang) * 14);
+      H.g.position.lerp(tgt, Math.min(1, dt * 1.2)); face(H, V(-Math.sin(H.ang), 0, Math.cos(H.ang))); flapK = 0.6;
+    }
+    H.flap += dt * (5 + 6 * flapK); const a = Math.sin(H.flap) * 0.65 * Math.min(1, flapK) + (H.st === 'dive' ? -0.9 : 0.1);
+    H.wings[0].rotation.z = a; H.wings[1].rotation.z = -a;
+    H.aura.material.opacity = H.st === 'free' || H.st === 'freed' ? 0.45 : 0.35 + 0.15 * Math.sin(now * 3);
+  }
+  function scream() { try { const F = FX(); F.tone(1180, 0.18, 'sawtooth', 0.035); F.tone(980, 0.3, 'sawtooth', 0.03, 0.12); F.whoosh(2000, 600, 0.4, 0.04); } catch (e) {} }
+  function hitKid(H) {
+    H.hitT = 1.2; const dir = pl.pos.clone().sub(H.from); dir.y = 0; if (dir.lengthSq() < 0.01) dir.set(1, 0, 0); dir.normalize();
+    pl.vel.set(dir.x * 7.5, 6, dir.z * 7.5); pl.ground = false; pl.pj = null; pl.cl = null; try { setState('air'); } catch (e) {}
+    say('¡Te alcanzó! Muévete apenas veas la línea', '#ffb4b4'); scream();
+    try { FX().spark(0x5a2a8a, pl.pos.clone().add(V(0, 1, 0)), V(0, 2, 0), 14, 0.4, 0.8, 1, 1); } catch (e) {}
+  }
+  // ✦ Juntos cerca de la guardiana atrapada = golpe de luz
+  function strike(D) {
+    const H = S.hawk; if (!here() || !H || H.st !== 'stuck') return false;
+    if (pl.pos.distanceTo(H.g.position) > 5.5) return false;
+    if (!lazoOk(2)) { say('El lobo tiene que estar dentro de la luz para golpearla'); return true; }
+    const F = FX(), a = pl.pos.clone().add(V(0, 1.1, 0)), b = D && D.pos ? D.pos.clone().add(V(0, 0.6, 0)) : a, h = H.g.position.clone();
+    if (F) { F.ray(a, h, 0xfff2c8, 0.12, 0.5); F.ray(b, h, 0xffe3a0, 0.12, 0.5); F.wave(h, 0xffe3a0, 4, 0.7); F.spark(0xffe9b0, h, V(0, 3, 0), 22, 0.45, 1, 0.3, 1.2); F.chord([392, 523, 659], 0.6, 0.05, 0.05); }
+    H.hp--; H.st = 'rise'; H.t = 0; H.cd = 2.4;
+    if (H.hp <= 0) { H.st = 'freed'; H.t = 0; hawkLight(); say('🦅 La guardiana se libera de la sombra', '#ffe9a8'); if (F) F.chord([523, 659, 784, 1047], 1.2, 0.05, 0.1); }
+    else say('¡Luz! Le quedan ' + H.hp + ' golpe' + (H.hp > 1 ? 's' : ''), '#ffe3a0');
+    return true;
+  }
+  try { DU() && DU().PRE && DU().PRE.push(strike); } catch (e) {}
+
+  /* ---------- el faro se enciende ---------- */
+  function setLit(quiet) {
+    SV.lit = true; S.wave = quiet ? 999 : 0; const H = S.hawk; if (H) { H.st = 'free'; hawkLight(); }
+    if (quiet) { S.shade = 0; tint(0); S.patches.forEach(p => { p.k = 0; p.gone = true; p.g.visible = false; }); }
+    try { const lm = M().S.lamp && M().S.lamp.mesh; if (lm) { if (!lm.userData.own) { lm.material = lm.material.clone(); lm.userData.own = 1; } lm.material.color.setHex(0xfff3c4); if (lm.material.emissive) lm.material.emissive.setHex(0xffd98a); } } catch (e) {}
+  }
+  function light() {
+    if (SV.lit) return; setLit(false); save();
+    const F = FX(), m = M(), p = m.P.lamp;
+    say('🗼 El faro de las Cumbres se enciende · la sombra se va', '#ffe9a8');
+    if (F) { F.beam(p.clone(), 0xffe9b0, 40, 3); F.wave(p.clone(), 0xffe9b0, 30, 2.2); F.wave(m.P.faro.clone(), 0xffffff, 18, 1.6); F.chord([392, 523, 659, 784, 1047], 2.2, 0.05, 0.12); F.spark(0xffe9b0, p.clone(), V(0, 6, 0), 40, 0.6, 2, 1, 3); }
+    setTimeout(() => { SP.add(1, 'el primer faro'); }, 1600);
+    setTimeout(() => { try { const A = self.HM_AIRE; if (A) { A.grant(true); if (A.SV.lv < 2) { A.setLv(2); say('🌬 El aire crece: Nivel 2 · Ráfaga (dos usos en el aire, corrientes sin planear)', '#bfefff'); } } } catch (e) {} }, 3200);
+    try { if (self.HM_HIST1 && HM_HIST1.onFaro) setTimeout(() => HM_HIST1.onFaro(), 4800); } catch (e) {}
+  }
+  function reset() {
+    SV.lit = false; SV.pur = []; save(); S.shade = 1; S.wave = -1; tint(1);
+    S.patches.forEach(p => { p.k = 1; p.gone = false; p.g.visible = true; p.disc.material.opacity = 0.85; p.g.scale.setScalar(1); });
+    const H = S.hawk; if (H) { H.st = 'sleep'; H.hp = CFG.hp; H.mats[0].color.setHex(0x2b1d3f); H.mats[0].emissive.setHex(0x1a0a2c); H.mats[1].color.setHex(0x3d2a57); H.mats[1].emissive.setHex(0x150822); H.eyes.forEach(e => e.material.color.setHex(0xc06bff)); H.aura.material.color.setHex(0x5a2a8a); H.aura.material.blending = T.NormalBlending; }
+    try { const lm = M().S.lamp && M().S.lamp.mesh; if (lm) { lm.material.color.setHex(0xd9cfa6); if (lm.material.emissive) lm.material.emissive.setHex(0x000000); } } catch (e) {}
+    if (S.light) S.light.intensity = 0; if (S.halo) S.halo.material.opacity = 0;
+  }
+
+  /* ---------- manchas: purificar con el lazo, empujar sin él ---------- */
+  function patchTick(dt, now) {
+    const F = FX(), D = dog(), ok = lazoOk(0);
+    for (const p of S.patches) {
+      if (p.gone) continue;
+      const c = p.g.position;
+      p.w.forEach((s, k) => { const a = now * 0.8 + p.ph + k * 2.1; s.position.set(Math.cos(a) * 0.9, 0.4 + Math.sin(now * 1.3 + k) * 0.25, Math.sin(a) * 0.9); });
+      const inP = q => q && Math.hypot(q.x - c.x, q.z - c.z) < 2.1 && Math.abs(q.y - c.y) < 2;
+      const kidIn = inP(pl.pos), wolfIn = D && inP(D.pos);
+      if ((kidIn || wolfIn) && ok) {
+        p.k -= dt / 0.8;
+        if (Math.random() < dt * 20 && F) F.spark(0xffe3a0, c.clone().add(V(rnd(-1.2, 1.2), 0.2, rnd(-1.2, 1.2))), V(0, 2.5, 0), 1, 0.3, 0.9, -0.3, 0.4);
+        if (p.k <= 0) { p.gone = true; p.g.visible = false; if (!SV.pur.includes(p.i)) { SV.pur.push(p.i); save(); } if (F) { F.wave(c.clone(), 0xffe3a0, 3, 0.5); F.chord([659 + SV.pur.length * 20, 880], 0.35, 0.035, 0.05); } say('✨ Sombra purificada · ' + SV.pur.length + '/' + S.patches.length); }
+      } else if (kidIn && !ok && !wolfOn()) {
+        const away = V(pl.pos.x - c.x, 0, pl.pos.z - c.z); if (away.lengthSq() < 0.01) away.set(1, 0, 0); away.normalize();
+        pl.vel.x = pl.vel.x * 0.6 + away.x * 4; pl.vel.z = pl.vel.z * 0.6 + away.z * 4;
+        if (!S.said.push || now - S.said.push > 6) { S.said.push = now; say('La sombra te empuja · purifícala con el lobo dentro de la luz'); }
+      } else p.k = Math.min(1, p.k + dt * 0.3);
+      const k = cl(p.k, 0, 1); p.g.scale.setScalar(0.4 + 0.6 * k); p.disc.material.opacity = 0.85 * k;
+    }
+  }
+  // la onda de luz cuando se enciende el faro: apaga las manchas según la distancia al faro
+  function waveTick(dt) {
+    if (S.wave < 0 || S.wave > 200) return; S.wave += dt * 26; const F = FX(), c = M().P.faro;
+    for (const p of S.patches) if (!p.gone && p.g.position.distanceTo(c) < S.wave) { p.gone = true; p.g.visible = false; if (F) F.spark(0xffe9b0, p.g.position.clone(), V(0, 3, 0), 8, 0.4, 1, 0.2, 1); }
+    S.shade = Math.max(0, 1 - S.wave / 90); tint(S.shade);
+    if (S.wave > 120) S.wave = 999;
+  }
+
+  /* ---------- HUD ---------- */
+  const css = document.createElement('style');
+  css.textContent = '#faHud{position:fixed;left:50%;transform:translateX(-50%);top:calc(106px + env(safe-area-inset-top,0px));z-index:40;font:600 11px system-ui,sans-serif;color:#f1e6ff;background:rgba(24,14,36,.55);border:1px solid rgba(201,180,255,.35);border-radius:12px;padding:2px 9px;display:none;pointer-events:none;white-space:nowrap}#faHud b{color:#ffe9a8}';
+  document.head.appendChild(css);
+  const hud = document.createElement('div'); hud.id = 'faHud'; document.body.appendChild(hud);
+  let drawT = 0;
+  function draw(show) {
+    hud.style.display = show ? 'block' : 'none'; if (!show) return;
+    const H = S.hawk, pur = S.patches.filter(p => p.gone).length;
+    const hp = H ? (SV.lit ? 'libre' : '●'.repeat(Math.max(0, H.hp)) + '○'.repeat(CFG.hp - Math.max(0, H.hp))) : '';
+    hud.innerHTML = '<b>👁 ' + SP.SV.lv + '</b> · ' + (SV.lit ? '🗼 faro encendido' : '✨ sombras ' + pur + '/' + S.patches.length + ' · 🦅 ' + hp);
+  }
+
+  /* ---------- cada cuadro ---------- */
+  const prevF = self.HM_FRAME;
+  self.HM_FRAME = (dt, now) => {
+    if (prevF) prevF(dt, now);
+    try {
+      if (!CFG.on) { if (hud.style.display !== 'none') draw(false); return; }
+      if (!S.built) { build(); if (!S.built) return; }
+      const h = here();
+      if (S.light) { const want = SV.lit ? 2.2 + Math.sin(now * 2) * 0.2 : 0; S.light.intensity = lerp(S.light.intensity, want, Math.min(1, dt * 2)); }
+      if (S.halo) S.halo.material.opacity = SV.lit ? 0.55 + Math.sin(now * 2) * 0.1 : 0;
+      waveTick(dt);
+      drawT -= dt; if (drawT <= 0) { drawT = 0.2; draw(h); }
+      if (!h) return;
+      if (self.HM_SALA && HM_SALA.REP && HM_SALA.REP.on) return;
+      if (!SV.lit) patchTick(dt, now);
+      hawkTick(dt, now);
+      // en las Cumbres sin faro: un zumbido grave suave (el de la sombra del lazo, si no está sonando ya)
+      if (!SV.lit && !S.said.cumbres && pl.pos.z < M().MZ - 16) { S.said.cumbres = 1; say('🌑 Las Cumbres están en sombra · purifica las manchas con el lobo y sube al faro'); }
+    } catch (e) { if (!S.err) { S.err = 1; console.error('Faro', e); } }
+  };
+
+  try {
+    if (self.HM_SALA && HM_SALA.S) (HM_SALA.S.extra || (HM_SALA.S.extra = [])).push({
+      html: () => '<h4 style="margin-top:12px">🗼 Sombra y primer faro</h4><div class="r"><span>Sombra en las Cumbres y la guardiana</span>' +
+        `<button type="button" data-fa="1" class="${CFG.on ? 'on' : ''}">Encendido</button><button type="button" data-fa="0" class="${CFG.on ? '' : 'on'}">Apagado</button></div>` +
+        `<div class="r"><span>${SV.lit ? 'El faro está encendido' : 'El faro está apagado'}</span><button type="button" data-fareset="1">Apagar el faro otra vez</button><button type="button" data-falit="1">Encenderlo ya</button></div>`,
+      click: b => {
+        if (b.dataset.fa !== undefined) { CFG.on = b.dataset.fa === '1'; try { localStorage.setItem('hm-faro', CFG.on ? '1' : '0'); } catch (e) {} if (!CFG.on && S.built) { tint(0); S.patches.forEach(p => p.g.visible = false); if (S.hawk) S.hawk.g.visible = false; } else if (CFG.on && S.built) { tint(S.shade); S.patches.forEach(p => p.g.visible = !p.gone); if (S.hawk) S.hawk.g.visible = true; } return true; }
+        if (b.dataset.fareset !== undefined) { if (S.built) reset(); else { SV.lit = false; SV.pur = []; save(); } say('🗼 El faro se apagó · las Cumbres vuelven a la sombra'); return true; }
+        if (b.dataset.falit !== undefined) { if (S.built) { if (S.hawk) { S.hawk.hp = 0; } light(); } else { SV.lit = true; save(); } return true; }
+        return false;
+      }
+    });
+  } catch (e) {}
+
+  self.HM_FARO = { S, SV, CFG, lit: () => !!SV.lit, light, reset, strike, hawk: () => S.hawk };
+})();
+} catch (e) { console.error('58-sombra-faro', e); }
+
+try {   // Etapa 5 · la historia de la primera parte, con el Farero (17 dic 2026)
+/* Corre en el mapa nuevo (57) y usa la sombra y el faro (58). 🗺 → «📖 Primera parte (historia)».
+   Pasos (se guardan en hm-hist1, se puede seguir donde quedaste):
+   0 prólogo: tarjetas sobre el mundo que se apagó; en el templo, el niño toca el altar y la sombra se mezcla con él;
+     el Farero llega con su lámpara y la aleja.
+   1 despertar: el niño despierta en el fondo de la Grieta con el cachorro. Salir con ✦ Juntos (trampolín) y probar ⇄ (cambiar).
+   2 el Farero en el templo: habla con él (acércate). Les pide encender el faro de las Cumbres y guardar las chispas en su lámpara.
+   3 las Cumbres: purificar la sombra y liberar a la guardiana (58). El aire duerme hasta el faro (se devuelve al salir de la historia).
+   4 el faro encendido: el Farero llega a la cumbre y se lleva la chispa del faro en su lámpara (pista del giro: es el aliado traidor).
+   5 vuelta a la Grieta: el capullo de sombra del fondo se abre; sale el primer ser liberado y te da la primera cuenta del collar 📿.
+   6 fin de la primera parte.
+   · Diálogos en una caja abajo (toca para seguir; también avanzan solos). Objetivo arriba (#h1Obj) y un haz de luz donde ir.
+   · 🎯 «📖 Primera parte»: encendido/apagado, empezar de nuevo, saltar al siguiente paso, salir de la historia. hm-hist=0 o ?hist=0.
+   · self.HM_HIST1 = { S, SV, CFG, start, next, exit, onFaro, dlg, COLLAR } */
+if (self.HM_PISTA) (() => {
+  const T = THREE, V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0);
+  const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  const say = (t, c) => { try { flash(t, c || '#ffe9c4'); } catch (e) {} };
+  const inLab = () => !!(self.HM_LAB && HM_LAB.S && HM_LAB.S.on);
+  const M = () => self.HM_MAPA, FX = () => self.HM_FX2, FA = () => self.HM_FARO, AI = () => self.HM_AIRE;
+  const qs = (() => { try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(''); } })();
+  const CFG = { on: (() => { try { return qs.get('hist') !== '0' && localStorage.getItem('hm-hist') !== '0'; } catch (e) { return true; } })() };
+  const load = (k, d) => { try { return Object.assign(d, JSON.parse(localStorage.getItem(k) || '{}')); } catch (e) { return d; } };
+  const SV = load('hm-hist1', { beat: -1, swapped: 0 });
+  const COLLAR = self.HM_COLLAR = { SV: load('hm-collar', { beads: 0 }), add() { COLLAR.SV.beads++; try { localStorage.setItem('hm-collar', JSON.stringify(COLLAR.SV)); } catch (e) {} } };
+  const save = () => { try { localStorage.setItem('hm-hist1', JSON.stringify(SV)); } catch (e) {} };
+  const S = { on: false, run: [], dq: [], dT: 0, far: null, cocoon: null, beacon: null, goal: null, said: {}, outT: 0, aireWas: null, seq: 0 };
+  const wolfOn = () => { try { return !!(self.HMX && HMX.HMC && HMX.HMC.on); } catch (e) { return false; } };
+  const dog = () => { try { return PETS.find(p => p.dog) || null; } catch (e) { return null; } };
+  const W = (x, z, y) => M().W(x, z, y);
+
+  /* ---------- interfaz: tarjetas, diálogo, objetivo ---------- */
+  const css = document.createElement('style');
+  css.textContent = [
+    '#h1Card{position:fixed;inset:0;z-index:70;background:#07060c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px;opacity:0;pointer-events:none;transition:opacity .9s}',
+    '#h1Card.on{opacity:1;pointer-events:auto}#h1Card p{font:500 19px/1.45 "Cormorant Garamond",Georgia,serif;color:#efe6d2;text-align:center;max-width:560px;margin:0;opacity:0;transition:opacity 1s}#h1Card p.v{opacity:1}#h1Card small{position:absolute;bottom:calc(22px + env(safe-area-inset-bottom,0px));font:600 12px system-ui,sans-serif;color:#9d94b8}',
+    '#h1Dlg{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(108px + env(safe-area-inset-bottom,0px));z-index:60;width:min(92vw,520px);background:rgba(14,12,22,.82);border:1px solid rgba(255,227,160,.35);border-radius:16px;padding:10px 14px 12px;color:#f6efe0;font:500 15px/1.4 system-ui,sans-serif;display:none;box-shadow:0 6px 24px rgba(0,0,0,.35)}',
+    '#h1Dlg b{display:block;font:700 12px system-ui,sans-serif;letter-spacing:.04em;color:#ffd98a;margin-bottom:3px;text-transform:uppercase}#h1Dlg i{position:absolute;right:12px;bottom:6px;font:600 11px system-ui;color:#a59cc0;font-style:normal}',
+    '#h1Obj{position:fixed;left:50%;transform:translateX(-50%);top:calc(130px + env(safe-area-inset-top,0px));z-index:40;font:600 12px system-ui,sans-serif;color:#fff6e0;background:rgba(40,28,10,.55);border:1px solid rgba(255,217,138,.4);border-radius:12px;padding:3px 10px;display:none;pointer-events:none;max-width:92vw;white-space:normal;text-align:center}'
+  ].join('');
+  document.head.appendChild(css);
+  const card = document.createElement('div'); card.id = 'h1Card'; document.body.appendChild(card);
+  const dlgEl = document.createElement('div'); dlgEl.id = 'h1Dlg'; document.body.appendChild(dlgEl);
+  const objEl = document.createElement('div'); objEl.id = 'h1Obj'; document.body.appendChild(objEl);
+  function showCard(lines, onDone) {
+    card.innerHTML = lines.map(l => '<p>' + l + '</p>').join('') + '<small>toca para seguir</small>'; card.classList.add('on');
+    const ps = [...card.querySelectorAll('p')]; let i = 0, done = false, tm = null;
+    const step = () => { if (done) return; if (i < ps.length) { ps[i++].classList.add('v'); tm = setTimeout(step, 2600); } else finish(); };
+    const finish = () => { if (done) return; done = true; clearTimeout(tm); card.classList.remove('on'); card.onclick = null; setTimeout(() => { if (onDone) onDone(); }, 700); };
+    card.onclick = () => { clearTimeout(tm); if (i < ps.length) step(); else finish(); };
+    setTimeout(step, 500);
+  }
+  // diálogo: dlg([[quién, texto], ...], alTerminar)
+  function dlg(lines, onDone) { S.dq.push(...lines.map(l => ({ who: l[0], t: l[1] }))); if (onDone) S.dq.push({ fn: onDone }); if (!S.cur) nextLine(); }
+  function nextLine() {
+    while (S.dq.length && S.dq[0].fn) { const f = S.dq.shift().fn; try { f(); } catch (e) { console.error('Historia', e); } }
+    const L = S.dq.shift(); S.cur = L || null;
+    if (!L) { dlgEl.style.display = 'none'; return; }
+    dlgEl.innerHTML = (L.who ? '<b>' + L.who + '</b>' : '') + L.t + '<i>toca ▸</i>'; dlgEl.style.display = 'block';
+    S.dT = Math.max(3.6, L.t.length * 0.065);
+    try { const F = FX(); if (F && L.who === 'Farero') F.tone(330, 0.12, 'triangle', 0.02); } catch (e) {}
+  }
+  dlgEl.addEventListener('click', e => { e.stopPropagation(); nextLine(); });
+  function setGoal(text, where) { S.goal = { text, where: where || null }; objEl.textContent = '🎯 ' + text; }
+
+  /* ---------- el Farero ---------- */
+  function buildFarero() {
+    const g = new T.Group(); scene.add(g);
+    const robe = new T.Mesh(new T.ConeGeometry(0.55, 1.7, 10), new T.MeshLambertMaterial({ color: 0x3b4a5c, flatShading: true })); robe.position.y = 0.85; g.add(robe);
+    const chest = new T.Mesh(new T.CylinderGeometry(0.22, 0.3, 0.5, 8), new T.MeshLambertMaterial({ color: 0x4a5c70, flatShading: true })); chest.position.y = 1.6; g.add(chest);
+    const head = new T.Mesh(new T.SphereGeometry(0.2, 10, 8), new T.MeshLambertMaterial({ color: 0xc9a27e, flatShading: true })); head.position.y = 1.98; g.add(head);
+    const hood = new T.Mesh(new T.ConeGeometry(0.29, 0.55, 10), new T.MeshLambertMaterial({ color: 0x2c3846, flatShading: true })); hood.position.y = 2.17; g.add(hood);
+    const beard = new T.Mesh(new T.ConeGeometry(0.13, 0.3, 7), new T.MeshLambertMaterial({ color: 0xd9d2c4, flatShading: true })); beard.rotation.x = Math.PI; beard.position.set(0, 1.78, 0.14); g.add(beard);
+    const staff = new T.Mesh(new T.CylinderGeometry(0.035, 0.04, 2.3, 6), new T.MeshLambertMaterial({ color: 0x6b4a33 })); staff.position.set(0.45, 1.15, 0.15); g.add(staff);
+    const arm = new T.Mesh(new T.BoxGeometry(0.1, 0.55, 0.1), new T.MeshLambertMaterial({ color: 0x3b4a5c })); arm.position.set(-0.32, 1.45, 0.22); arm.rotation.x = -0.9; g.add(arm);
+    const lamp = new T.Group(); lamp.position.set(-0.36, 1.18, 0.5); g.add(lamp);
+    const frame = new T.Mesh(new T.BoxGeometry(0.2, 0.26, 0.2), new T.MeshLambertMaterial({ color: 0x8a7a50, emissive: 0x3a2a08 })); lamp.add(frame);
+    const F = FX(); const glow = F ? F.glow(0xffd58a, 1.2, 0.9) : null; if (glow) { glow.renderOrder = 995; lamp.add(glow); }
+    const pt = new T.PointLight(0xffd58a, 1.1, 9, 1.8); lamp.add(pt);
+    g.visible = false;
+    S.far = { g, lamp, glow, pt, base: V(), t: 0, sparks: 0 };
+  }
+  function farAt(x, z, y, puff) {
+    const f = S.far; if (!f) return; f.base.copy(W(x, z, y)); f.g.position.copy(f.base); f.g.visible = true;
+    if (puff) try { const F = FX(); F.wave(f.base.clone().add(V(0, 0.1, 0)), 0xffd58a, 3, 0.6); F.spark(0xffd58a, f.base.clone().add(V(0, 1, 0)), V(0, 2, 0), 16, 0.4, 1, 0.5, 1); } catch (e) {}
+  }
+  function farTick(dt, now) {
+    const f = S.far; if (!f || !f.g.visible) return; f.t += dt;
+    f.g.position.y = f.base.y + Math.sin(now * 1.6) * 0.03;
+    const dx = pl.pos.x - f.g.position.x, dz = pl.pos.z - f.g.position.z; if (Math.hypot(dx, dz) < 14) { const want = Math.atan2(dx, dz); let d = want - f.g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); f.g.rotation.y += d * Math.min(1, dt * 3); }
+    if (f.glow) { const k = 1 + 0.12 * Math.sin(now * 5) + Math.min(0.8, f.sparks * 0.25); f.glow.scale.setScalar(1.2 * k); }
+  }
+
+  /* ---------- capullo de sombra en la Grieta (el primer ser liberado) ---------- */
+  function buildCocoon() {
+    const F = FX(), g = new T.Group(); g.position.copy(W(0, -8, -5)); scene.add(g);
+    const shell = new T.Mesh(new T.SphereGeometry(0.75, 12, 10), new T.MeshLambertMaterial({ color: 0x221830, emissive: 0x12081e, flatShading: true })); shell.scale.set(1, 1.3, 1); shell.position.y = 0.9; g.add(shell);
+    const inner = F ? F.glow(0xffe9b0, 1.2, 0) : null; if (inner) { inner.position.y = 0.95; inner.renderOrder = 995; g.add(inner); }
+    const being = new T.Group(); being.visible = false; g.add(being);
+    if (F) { const core = F.glow(0xfff2c8, 0.9, 1); core.renderOrder = 996; being.add(core); [-1, 1].forEach(s => { const w = F.glow(0xbfefff, 0.6, 0.8); w.position.set(0.35 * s, 0.1, 0); w.scale.set(0.7, 0.35, 1); w.renderOrder = 996; being.add(w); }); }
+    S.cocoon = { g, shell, inner, being, st: 'closed', t: 0 };
+  }
+  function cocoonTick(dt, now) {
+    const c = S.cocoon; if (!c) return; c.t += dt; const F = FX();
+    const lit = FA() && FA().lit();
+    if (c.st === 'closed') { c.shell.scale.set(1 + Math.sin(now * 1.5) * 0.03, 1.3, 1); if (c.inner) c.inner.material.opacity = lit ? 0.4 + 0.3 * Math.sin(now * 3) : 0.08; }
+    if (c.st === 'open') {
+      c.shell.scale.multiplyScalar(Math.max(0, 1 - dt * 2)); if (c.shell.scale.x < 0.05) c.shell.visible = false;
+      c.being.visible = true; c.being.position.set(Math.sin(now * 1.3) * 0.5, 1.4 + Math.sin(now * 2.1) * 0.25 + Math.min(1.5, c.t * 0.6), Math.cos(now * 1.1) * 0.4);
+      c.being.children.forEach((w, i) => { if (i) w.material.opacity = 0.6 + 0.3 * Math.sin(now * 14 + i); });
+      if (Math.random() < dt * 8 && F) F.spark(0xfff2c8, c.g.position.clone().add(c.being.position), V(0, 0.6, 0), 1, 0.2, 0.9, -0.2, 0.3);
+    }
+  }
+  function cocoonReset() { const c = S.cocoon; if (!c) return; c.st = 'closed'; c.t = 0; c.shell.visible = true; c.shell.scale.set(1, 1.3, 1); c.being.visible = false; }
+
+  /* ---------- un haz de luz donde ir ---------- */
+  function buildBeacon() {
+    const m = new T.Mesh(new T.CylinderGeometry(0.5, 0.9, 34, 16, 1, true), new T.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.16, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
+    m.visible = false; m.renderOrder = 992; scene.add(m); S.beacon = m;
+  }
+
+  /* ---------- el aire duerme hasta el faro (solo dentro de la historia) ---------- */
+  function lockAir() { const A = AI(); if (!A || (FA() && FA().lit())) return; if (S.aireWas === null) S.aireWas = A.SV.got; A.SV.got = false; }
+  function unlockAir() { const A = AI(); if (A && S.aireWas !== null) { A.SV.got = S.aireWas || A.SV.got; S.aireWas = null; try { localStorage.setItem('hm-aire', JSON.stringify(A.SV)); } catch (e) {} } }
+  // si una recarga dejó guardado el aire dormido, se despierta (solo la historia lo duerme, y solo mientras juegas)
+  try { const A = AI(); if (A && A.SV.got === false) { A.SV.got = true; localStorage.setItem('hm-aire', JSON.stringify(A.SV)); } } catch (e) {}
+
+  /* ---------- los pasos ---------- */
+  function ensure() { const m = M(); if (!m) return false; m.build(); if (!S.far) buildFarero(); if (!S.cocoon) buildCocoon(); if (!S.beacon) buildBeacon(); return true; }
+  function putKid(x, z, y, face) { M().place({ x, z, y, face }); }
+  function setBeat(b) {
+    SV.beat = b; save(); S.said = {}; S.seq++;
+    const m = M(), F = FA();
+    S.goal = null; objEl.style.display = 'none';
+    if (b === 0) {
+      lockAir(); farAt(20, 9, 0.4); S.far.g.visible = false;
+      putKid(20, 2.4, 0.8, Math.PI);
+      showCard(['Antes, el mundo hablaba con luces: pantallas, antenas, cables.', 'Un día las luces se apagaron, y la sombra subió desde la Grieta.', 'Un niño y un cachorro de lobo llegaron al templo buscando refugio.'], () => {
+        const seq = S.seq;
+        dlg([['', 'El altar brilla apagado, como si llamara.']], () => {
+          if (seq !== S.seq) return;
+          try { const X = FX(), a = m.P.altar.clone(); X.wave(a, 0x5a2a8a, 9, 1.2); X.spark(0x3a1a5a, a, V(0, 3, 0), 40, 0.6, 1.4, -0.5, 2); X.hum && X.tone(70, 1.2, 'sawtooth', 0.05); } catch (e) {}
+          setTimeout(() => {
+            if (seq !== S.seq) return;
+            farAt(20, 9, 0.4, true);
+            try { const X = FX(); X.wave(S.far.base.clone().add(V(0, 1, 0)), 0xffd58a, 12, 1.4); X.chord([392, 494, 587], 1, 0.04); } catch (e) {}
+            dlg([['Farero', '¡Atrás, sombra! Este niño no es tuyo.'], ['', 'La sombra se metió en el niño. Ahora es mitad luz y mitad sombra.'], ['Farero', 'Tranquilo, pequeño. Duerme. Te llevaré abajo, donde la sombra no llega.']], () => { if (seq === S.seq) showCard(['…'], () => { if (seq === S.seq) setBeat(1); }); });
+          }, 1400);
+        });
+      });
+    } else if (b === 1) {
+      lockAir(); S.far.g.visible = false; putKid(0, -6, -5, 0);
+      try { self.HM_QUIENX && HM_QUIENX.setWho('juntos'); } catch (e) {}
+      dlg([['Farero', '(desde arriba) Despierta. Estás en la Grieta. Sube con tu lobo: júntense y salten.']]);
+      setGoal('Sal de la Grieta: toca ✦ Juntos junto al lobo para el trampolín (o trepa las rocas)', W(2.6, -22, -5));
+    } else if (b === 2) {
+      lockAir(); farAt(10.8, 10, 0);
+      setGoal('Habla con el Farero junto al templo (acércate)', S.far.base.clone());
+    } else if (b === 3) {
+      lockAir(); farAt(10.8, 10, 0);
+      setGoal('Sube a las Cumbres (al norte) y enciende el faro · purifica las sombras con el lobo cerca', m.P.faro.clone());
+    } else if (b === 4) {
+      unlockAir(); farAt(-39.5, -51.5, 16, true);
+      dlg([['Farero', '¡Lo lograron! Miren cómo vuelve el color a las Cumbres.'], ['Farero', 'La chispa del faro… dénmela. Mi lámpara la cuidará, como cuido todas.']], () => {
+        try { const X = FX(), f = S.far; for (let i = 0; i < 6; i++) setTimeout(() => X.ray(m.P.lamp.clone(), f.lamp.getWorldPosition(V()), 0xffe9b0, 0.08, 0.5), i * 160); f.sparks = (f.sparks || 0) + 1; X.chord([523, 659], 0.6, 0.04); } catch (e) {}
+        dlg([['', 'La chispa entra en la lámpara del Farero. La llama crece.'], ['Farero', 'Bien. Ahora vuelvan a la Grieta: algo despertó allá abajo.']], () => { S.said.g4 = 1; setGoal('Vuelve a la Grieta (desde la cumbre puedes planear)', W(0, -8, -5)); });
+      });
+    } else if (b === 5) {
+      unlockAir(); farAt(-7, -6, 0, true);
+      setGoal('Baja al fondo de la Grieta, junto al capullo que brilla', W(0, -8, -5));
+    } else if (b === 6) {
+      unlockAir(); objEl.style.display = 'none';
+    }
+    if (S.goal) objEl.style.display = 'block';
+  }
+  function next() { if (SV.beat < 6) setBeat(SV.beat + 1); }
+  function start(fresh) {
+    if (!CFG.on) { say('📖 La historia está apagada · enciéndela en 🎯'); return; }
+    const m = M(); if (!m) return; if (!m.CFG.on) { m.CFG.on = true; }
+    m.go(); if (!ensure()) return; S.on = true;
+    if (fresh || SV.beat < 0 || SV.beat >= 6) {
+      try { if (FA()) FA().reset(); if (self.HM_ESPIRITU) { HM_ESPIRITU.SV.lv = 0; localStorage.setItem('hm-espiritu', JSON.stringify(HM_ESPIRITU.SV)); } } catch (e) {}
+      cocoonReset(); setBeat(0);
+    } else { const b = SV.beat; if (b === 4 && !(FA() && FA().lit())) setBeat(3); else setBeat(b); }
+  }
+  function exit() { S.on = false; unlockAir(); objEl.style.display = 'none'; dlgEl.style.display = 'none'; S.dq.length = 0; S.cur = null; if (S.beacon) S.beacon.visible = false; card.classList.remove('on'); say('📖 Saliste de la historia · puedes seguir después desde 🗺'); }
+  function onFaro() { if (S.on && SV.beat === 3) setBeat(4); }
+
+  /* ---------- cada cuadro: revisar objetivos ---------- */
+  function beatTick(dt, now) {
+    const m = M(), b = SV.beat;
+    if (b === 1) {
+      const out = pl.ground && pl.pos.y > m.LY - 0.3 && !wolfOn();
+      S.outT = out ? S.outT + dt : 0;
+      if (!S.said.out && S.outT > 0.4) { S.said.out = 1; dlg([['Farero', 'Bien hecho. Ahora prueba esto: toca ⇄ para manejar al lobo.']]); setGoal('Toca ⇄ para manejar al lobo un momento'); }
+      if (S.said.out && !S.said.sw && wolfOn()) { S.said.sw = 1; setGoal('Muévete con el lobo y toca ⇄ otra vez para volver al niño'); }
+      if (S.said.sw && !wolfOn()) { S.said.back = (S.said.back || 0) + dt; if (S.said.back > 0.5) setBeat(2); }
+    } else if (b === 2) {
+      if (!S.said.talk && !wolfOn() && pl.pos.distanceTo(S.far.g.position) < 3.6) {
+        S.said.talk = 1;
+        dlg([['Farero', 'Soy el Farero. Cuido las pocas luces que quedan.'], ['Farero', 'La sombra tomó las Cumbres de antenas, al norte. Allá arriba hay un faro apagado y una guardiana que lo cuida.'],
+          ['Farero', 'Ustedes dos juntos tienen luz. Purifiquen la sombra y enciendan ese faro.'], ['Farero', 'Y cada chispa que encuentren, tráiganmela. En mi lámpara nada se pierde.']], () => setBeat(3));
+      }
+    } else if (b === 4) {
+      const lx = pl.pos.x - m.MX, lz = pl.pos.z - m.MZ;
+      if (S.said.g4 && Math.abs(lx) < 7 && Math.abs(lz) < 40 && pl.pos.y < m.LY + 3) setBeat(5);
+    } else if (b === 5) {
+      const c = S.cocoon, cp = c.g.position;
+      if (c.st === 'closed' && Math.hypot(pl.pos.x - cp.x, pl.pos.z - cp.z) < 3.2 && pl.pos.y < m.LY - 3) {
+        c.st = 'open'; c.t = 0;
+        try { const X = FX(); X.wave(cp.clone().add(V(0, 1, 0)), 0xfff2c8, 6, 1); X.chord([659, 784, 988, 1319], 1.4, 0.045, 0.1); } catch (e) {}
+        dlg([['', 'El capullo se abre. Adentro dormía un ser pequeño, hecho de luz.'], ['Ser de luz', 'Gracias… la sombra me tenía dormido desde que se apagaron las antenas.'],
+          ['Ser de luz', 'Toma. Es la primera cuenta de tu collar. Cada faro que enciendas despertará a otro como yo.']], () => {
+          COLLAR.add(); say('📿 Primera cuenta del collar', '#ffe9a8');
+          try { const X = FX(); X.spark(0xffe9a8, pl.pos.clone().add(V(0, 1.2, 0)), V(0, 2, 0), 20, 0.4, 1.2, 0.5, 1); } catch (e) {}
+          dlg([['Farero', '(desde arriba) Una cuenta… guárdala bien. Las chispas, en cambio, guárdenlas conmigo.']], () => {
+            setBeat(6);
+            showCard(['Fin de la primera parte.', 'Quedan otros faros apagados: los Lagos, el Bosque de raíces, la Fábrica.', 'Y el Farero sigue juntando chispas.'], () => {});
+          });
+        });
+      }
+    }
+    // el haz donde ir
+    const bc = S.beacon; if (bc) { const g = S.goal && S.goal.where; bc.visible = !!g && !S.cur; if (g) { bc.position.set(g.x, g.y + 17, g.z); bc.material.opacity = 0.12 + 0.05 * Math.sin(now * 2.4); } }
+  }
+
+  const prevF = self.HM_FRAME;
+  self.HM_FRAME = (dt, now) => {
+    if (prevF) prevF(dt, now);
+    try {
+      if (S.cur) { S.dT -= dt; if (S.dT <= 0) nextLine(); }
+      if (!S.on || !CFG.on) return;
+      const m = M(); if (!m || !m.S.built) return;
+      if (!inLab() || !m.S.here) { objEl.style.display = 'none'; if (S.beacon) S.beacon.visible = false; return; }
+      if (S.goal) objEl.style.display = 'block';
+      if (SV.beat >= 0 && SV.beat < 4) lockAir();
+      farTick(dt, now); cocoonTick(dt, now); beatTick(dt, now);
+    } catch (e) { if (!S.err) { S.err = 1; console.error('Historia1', e); } }
+  };
+
+  try { const Z = self.HM_ZONAS_EXTRA; if (Z && CFG.on) Z.unshift(['📖 Primera parte (historia)', () => start(false)]); } catch (e) {}
+  try {
+    if (self.HM_SALA && HM_SALA.S) (HM_SALA.S.extra || (HM_SALA.S.extra = [])).push({
+      html: () => '<h4 style="margin-top:12px">📖 Primera parte (historia)</h4><div class="r"><span>Historia con el Farero</span>' +
+        `<button type="button" data-hi="1" class="${CFG.on ? 'on' : ''}">Encendida</button><button type="button" data-hi="0" class="${CFG.on ? '' : 'on'}">Apagada</button></div>` +
+        (CFG.on ? `<div class="r"><span>Paso ${Math.max(0, SV.beat)} de 6</span><button type="button" data-hgo="new">Empezar de nuevo</button><button type="button" data-hgo="next">Saltar al siguiente paso</button><button type="button" data-hgo="exit">Salir de la historia</button></div>` : ''),
+      click: b => {
+        if (b.dataset.hi !== undefined) { CFG.on = b.dataset.hi === '1'; try { localStorage.setItem('hm-hist', CFG.on ? '1' : '0'); } catch (e) {} if (!CFG.on && S.on) exit(); const Z = self.HM_ZONAS_EXTRA; if (Z) { const i = Z.findIndex(z => z[0].startsWith('📖')); if (CFG.on && i < 0) Z.unshift(['📖 Primera parte (historia)', () => start(false)]); if (!CFG.on && i >= 0) Z.splice(i, 1); } return true; }
+        if (b.dataset.hgo === 'new') { start(true); return true; }
+        if (b.dataset.hgo === 'next') { if (!S.on) start(false); S.dq.length = 0; S.cur = null; dlgEl.style.display = 'none'; card.classList.remove('on'); if (SV.beat === 3 && FA() && !FA().lit()) { FA().light(); } else next(); return true; }
+        if (b.dataset.hgo === 'exit') { exit(); return true; }
+        return false;
+      }
+    });
+  } catch (e) {}
+
+  self.HM_HIST1 = { S, SV, CFG, start, next, exit, onFaro, dlg, setBeat, COLLAR };
+})();
+} catch (e) { console.error('59-historia1', e); }
+
+try {   // Etapa 6 (parte posible sin el computador de Sari) · aspecto, momentos en conjunto y sonido del mapa nuevo (17 dic 2026)
+/* Solo actúa dentro del mapa nuevo (57). Nada cambia fuera de él.
+   · ASPECTO: pasto en matas (en la tarjeta de video, un solo dibujo), piedras sueltas, musgo sobre los pilares y una niebla que se
+     tiñe de morado mientras las Cumbres están en sombra y se entibia cuando el faro se enciende (vuelve a su color al salir).
+     El pasto del norte también se apaga con la sombra y recupera el verde con el faro.
+   · EN CONJUNTO: (1) descanso: si el niño y el lobo se quedan quietos juntos unos segundos, el lobo se sienta a tu lado y canta ♪;
+     (2) celebración: cuando el faro se enciende, el lobo salta dos veces y aúlla; (3) aterrizaje juntos: si caen al suelo casi a la vez
+     después de un salto largo, una onda de luz suave sale de los dos.
+   · SONIDO: viento que sube con la altura (más fuerte en las Cumbres), un pulso grave cerca de las manchas de sombra,
+     un acorde suave cerca del faro encendido y el grito lejano de la guardiana libre de vez en cuando.
+   · 🎯 «🎨 Aspecto del mapa nuevo»: encender/apagar (hm-aspecto=0 o ?aspecto=0). self.HM_ASPECTO = { S, CFG } */
+if (self.HM_PISTA) (() => {
+  const T = THREE, V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0);
+  const cl = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + Math.random() * (b - a);
+  const inLab = () => !!(self.HM_LAB && HM_LAB.S && HM_LAB.S.on);
+  const M = () => self.HM_MAPA, FX = () => self.HM_FX2, FA = () => self.HM_FARO;
+  const qs = (() => { try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(''); } })();
+  const CFG = { on: (() => { try { return qs.get('aspecto') !== '0' && localStorage.getItem('hm-aspecto') !== '0'; } catch (e) { return true; } })() };
+  const S = { built: false, deco: [], grassN: null, fogBase: null, wasHere: false, idleT: 0, sit: false, litWas: null, air: 0, landT: 0, wolfAir: 0, kidAir: 0, snd: null, cryT: 8, padT: 3, pulseT: 0 };
+  const dog = () => { try { return PETS.find(p => p.dog) || null; } catch (e) { return null; } };
+  const wolfOn = () => { try { return !!(self.HMX && HMX.HMC && HMX.HMC.on); } catch (e) { return false; } };
+  const here = () => { const m = M(); return !!(CFG.on && m && m.S.built && m.S.here && inLab()); };
+
+  /* ---------- aspecto ---------- */
+  function freeAt(x, z) {   // ¿el punto (local) está libre para pasto? (fuera de la grieta, del templo, de pilares y del lago)
+    if (Math.abs(x) < 6.5 && Math.abs(z) < 42) return false;
+    if (x > 10 && x < 32 && z > -10 && z < 12) return false;
+    if (x > -53 && x < -35 && z > -65 && z < -47) return false;
+    if (x > -53 && x < -27 && z > 43 && z < 61) return false;
+    if (x > 32 && x < 48 && z > 44 && z < 60) return false;
+    return Math.abs(x) < 68 && Math.abs(z) < 68;
+  }
+  function build() {
+    if (S.built || !M() || !M().S.built) return; S.built = true;
+    const m = M(), dummy = new T.Object3D();
+    const geo = new T.ConeGeometry(0.09, 0.55, 3, 1, true); geo.translate(0, 0.27, 0);
+    const mk = (n, col, test) => {
+      const mat = new T.MeshLambertMaterial({ color: col, side: T.DoubleSide });
+      const im = new T.InstancedMesh(geo, mat, n); let k = 0, tries = 0;
+      while (k < n && tries++ < n * 8) {
+        const x = rnd(-68, 68), z = rnd(-68, 68); if (!freeAt(x, z) || !test(z)) continue;
+        for (let j = 0; j < 3 && k < n; j++) { dummy.position.set(m.MX + x + rnd(-0.3, 0.3), m.LY + 0.01, m.MZ + z + rnd(-0.3, 0.3)); dummy.rotation.set(rnd(-0.25, 0.25), rnd(0, 6.28), rnd(-0.25, 0.25)); dummy.scale.setScalar(rnd(0.7, 1.4)); dummy.updateMatrix(); im.setMatrixAt(k++, dummy.matrix); }
+      }
+      im.count = k; im.instanceMatrix.needsUpdate = true; im.receiveShadow = true; im.visible = false; scene.add(im); S.deco.push(im); return im;
+    };
+    mk(1500, 0x86a65a, z => z > -14);
+    S.grassN = mk(900, 0x86a65a, z => z <= -14); S.grassN.userData.c0 = new T.Color(0x86a65a);
+    // piedras sueltas
+    const rg = new T.IcosahedronGeometry(0.35, 0), rm = new T.MeshLambertMaterial({ color: 0x8b8475, flatShading: true });
+    const rocks = new T.InstancedMesh(rg, rm, 70); let k = 0;
+    while (k < 70) { const x = rnd(-68, 68), z = rnd(-68, 68); if (!freeAt(x, z)) continue; dummy.position.set(m.MX + x, m.LY + 0.08, m.MZ + z); dummy.rotation.set(rnd(0, 3), rnd(0, 3), rnd(0, 3)); const s = rnd(0.5, 1.8); dummy.scale.set(s, s * rnd(0.5, 0.9), s); dummy.updateMatrix(); rocks.setMatrixAt(k++, dummy.matrix); }
+    rocks.instanceMatrix.needsUpdate = true; rocks.visible = false; scene.add(rocks); S.deco.push(rocks);
+    // musgo encima de los pilares y del templo (solo se ve)
+    const moss = new T.MeshLambertMaterial({ color: 0x6f8a4a, flatShading: true });
+    try { for (const b of boxes) if (b.mapa && (b.pilar || b.cumbre || b.techo)) { const w = b.max.x - b.min.x, d = b.max.z - b.min.z; const g = new T.Mesh(new T.BoxGeometry(w * rnd(0.55, 0.85), 0.08, d * rnd(0.5, 0.85)), moss); g.position.set((b.min.x + b.max.x) / 2 + rnd(-0.3, 0.3), b.max.y + 0.03, (b.min.z + b.max.z) / 2 + rnd(-0.3, 0.3)); g.visible = false; scene.add(g); S.deco.push(g); } } catch (e) {}
+  }
+  function fogTick(dt, h) {
+    const f = scene.fog; if (!f) return;
+    if (h && !S.wasHere) S.fogBase = f.color.clone();
+    if (!h && S.wasHere && S.fogBase) { f.color.copy(S.fogBase); S.fogBase = null; }
+    S.wasHere = h; if (!h || !S.fogBase) return;
+    const sh = FA() ? FA().S.shade : 0, lit = FA() && FA().lit();
+    const tgt = S.fogBase.clone().lerp(new T.Color(0x4a3d62), 0.45 * sh); if (lit) tgt.lerp(new T.Color(0xf0c89a), 0.15 * (1 - sh));
+    f.color.lerp(tgt, Math.min(1, dt * 1.5));
+    if (S.grassN) S.grassN.material.color.copy(S.grassN.userData.c0).lerp(new T.Color(0x3a3448), 0.6 * sh);
+  }
+
+  /* ---------- momentos en conjunto ---------- */
+  function together(dt, now) {
+    const D = dog(); if (!D || !D.pos) return; const F = FX();
+    const d = Math.hypot(pl.pos.x - D.pos.x, pl.pos.z - D.pos.z), still = pl.ground && Math.hypot(pl.vel.x, pl.vel.z) < 0.25 && !wolfOn();
+    // (1) descanso: quietos juntos 5 s → el lobo se sienta a tu lado
+    S.idleT = still && d < 5 ? S.idleT + dt : 0;
+    if (S.idleT > 5 && !S.sit) {
+      S.sit = true;
+      try { const L = self.HM_LOBOC; if (L && L.S) { const r = V(Math.cos(pl.face), 0, -Math.sin(pl.face)); L.S.goal = { x: pl.pos.x + r.x * 1.1, z: pl.pos.z + r.z * 1.1, t: 3, brief: true }; } } catch (e) {}
+      setTimeout(() => { try { if (S.sit) { D.hold = 'sit'; D.holdT = 8; emote(D, 'n', 2.2); } } catch (e) {} }, 1200);
+      try { F && F.chord([392, 494, 587], 0.9, 0.02, 0.12); } catch (e) {}
+    }
+    if (S.sit && S.idleT === 0) { S.sit = false; try { if (D.hold === 'sit') { D.hold = null; D.holdT = 0; } } catch (e) {} }
+    // (3) aterrizaje juntos después de un salto largo
+    S.kidAir = pl.ground ? 0 : S.kidAir + dt; const wg = !!(D.ground || D.onGround || (self.HM_LOBOC && HM_LOBOC.S.A && HM_LOBOC.S.A.ground));
+    S.wolfAir = wg ? 0 : S.wolfAir + dt;
+    if (!S.prevK && pl.ground && S.lastKidAir > 0.7) S.kLand = now; if (!S.prevW && wg && S.lastWolfAir > 0.7) S.wLand = now;
+    if (S.kLand && S.wLand && Math.abs(S.kLand - S.wLand) < 0.45 && d < 6 && now - (S.bothT || 0) > 3) { S.bothT = now; try { const c = pl.pos.clone().add(D.pos).multiplyScalar(0.5); F.wave(c.add(V(0, 0.1, 0)), 0xffe3a0, 4, 0.6); F.tone(660, 0.2, 'triangle', 0.03); F.tone(880, 0.25, 'triangle', 0.025, 0.06); } catch (e) {} S.kLand = S.wLand = 0; }
+    if (!pl.ground) S.lastKidAir = S.kidAir; if (!wg) S.lastWolfAir = S.wolfAir; S.prevK = pl.ground; S.prevW = wg;
+    // (2) celebración cuando el faro se enciende
+    const lit = !!(FA() && FA().lit()); if (S.litWas === false && lit) {
+      try { const L = self.HM_LOBOC; if (L && L.S) { L.S.forceJump = true; setTimeout(() => { L.S.forceJump = true; }, 700); } } catch (e) {}
+      setTimeout(() => { try { if (typeof wolfHowl === 'function') wolfHowl(D, false); } catch (e) {} howl(); }, 1500);
+    }
+    S.litWas = lit;
+  }
+  function howl() { try { const c = SFX.ctx; if (!c || SFX.on === false) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(420, t); o.frequency.linearRampToValueAtTime(690, t + 0.5); o.frequency.linearRampToValueAtTime(620, t + 1.6); o.frequency.linearRampToValueAtTime(380, t + 2.3); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.4); o.connect(g); g.connect(SFX.out || c.destination); o.start(t); o.stop(t + 2.5); } catch (e) {} }
+
+  /* ---------- sonido ---------- */
+  function sndOn() {
+    if (S.snd) return; try { const c = SFX.ctx; if (!c || !SFX.noise) return;
+      const s = c.createBufferSource(); s.buffer = SFX.noise; s.loop = true; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 0.7; const g = c.createGain(); g.gain.value = 0;
+      s.connect(f); f.connect(g); g.connect(SFX.out || c.destination); s.start(); S.snd = { s, f, g };
+    } catch (e) {}
+  }
+  function sndOff() { if (!S.snd) return; try { S.snd.g.gain.setTargetAtTime(0, SFX.ctx.currentTime, 0.3); const s = S.snd.s; setTimeout(() => { try { s.stop(); } catch (e) {} }, 1200); } catch (e) {} S.snd = null; }
+  function sndTick(dt, now) {
+    if (!S.snd) sndOn(); if (!S.snd) return; const m = M(), c = SFX.ctx;
+    const hgt = cl((pl.pos.y - m.LY) / 18, 0, 1), north = cl((m.MZ - 14 - pl.pos.z) / 30, 0, 1), W = self.HM_VIENTO ? HM_VIENTO.k : 0.4;
+    const v = (0.012 + 0.03 * hgt + 0.012 * north) * (0.6 + 0.6 * W) * (SFX.on === false ? 0 : 1);
+    try { S.snd.g.gain.setTargetAtTime(v, c.currentTime, 0.4); S.snd.f.frequency.setTargetAtTime(320 + 500 * hgt + 200 * Math.sin(now * 0.4), c.currentTime, 0.5); } catch (e) {}
+    const F = FX(), Fa = FA(); if (!F || !Fa) return;
+    // pulso grave cerca de una mancha de sombra
+    if (!Fa.lit()) { let near = 99; for (const p of Fa.S.patches) if (!p.gone) near = Math.min(near, p.g.position.distanceTo(pl.pos)); S.pulseT -= dt; if (near < 9 && S.pulseT <= 0) { S.pulseT = 1.1 + near * 0.15; F.tone(58 + (9 - near) * 3, 0.5, 'sine', 0.012 + 0.03 * (1 - near / 9)); } }
+    else {
+      // acorde suave cerca del faro y grito lejano de la guardiana libre
+      const dF = pl.pos.distanceTo(m.P.lamp); S.padT -= dt; if (dF < 30 && S.padT <= 0) { S.padT = 7 + rnd(0, 4); F.chord([262, 330, 392, 523].map(f => f * (rnd(0, 1) < 0.5 ? 1 : 1.5)), 3.2, 0.012 * (1 - dF / 30) + 0.004, 0.35); }
+      S.cryT -= dt; if (S.cryT <= 0) { S.cryT = 14 + rnd(0, 12); F.tone(1250, 0.16, 'triangle', 0.012); F.tone(1050, 0.28, 'triangle', 0.01, 0.12); }
+    }
+  }
+
+  /* ---------- cada cuadro ---------- */
+  const prevF = self.HM_FRAME;
+  self.HM_FRAME = (dt, now) => {
+    if (prevF) prevF(dt, now);
+    try {
+      if (!S.built) { if (CFG.on) build(); if (!S.built) return; }
+      const h = here();
+      for (const o of S.deco) o.visible = h;
+      fogTick(dt, h);
+      if (!h) { sndOff(); S.idleT = 0; S.sit = false; return; }
+      if (self.HM_SALA && HM_SALA.REP && HM_SALA.REP.on) return;
+      together(dt, now); sndTick(dt, now);
+    } catch (e) { if (!S.err) { S.err = 1; console.error('Aspecto', e); } }
+  };
+
+  try {
+    if (self.HM_SALA && HM_SALA.S) (HM_SALA.S.extra || (HM_SALA.S.extra = [])).push({
+      html: () => '<h4 style="margin-top:12px">🎨 Aspecto del mapa nuevo</h4><div class="r"><span>Pasto, niebla, sonido y momentos en conjunto</span>' +
+        `<button type="button" data-asp="1" class="${CFG.on ? 'on' : ''}">Encendido</button><button type="button" data-asp="0" class="${CFG.on ? '' : 'on'}">Apagado</button></div>`,
+      click: b => { if (b.dataset.asp === undefined) return false; CFG.on = b.dataset.asp === '1'; try { localStorage.setItem('hm-aspecto', CFG.on ? '1' : '0'); } catch (e) {} return true; }
+    });
+  } catch (e) {}
+
+  self.HM_ASPECTO = { S, CFG };
+})();
+} catch (e) { console.error('60-aspecto', e); }
+
 })();
 
 </script>
