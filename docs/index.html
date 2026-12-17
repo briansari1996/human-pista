@@ -22092,7 +22092,7 @@ if (self.HM_PISTA) (() => {
 
 
 <div id="appAviso" hidden><span id="appAvisoTxt"></span><button id="appAvisoSi" type="button">Actualizar</button><button id="appAvisoNo" type="button" aria-label="Más tarde">✕</button></div>
-<div id="appVer">v1.0.1</div>
+<div id="appVer">v1.0.2</div>
 <style>
 #appAviso{position:fixed;z-index:99999;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:8px 8px 8px 16px;border-radius:999px;background:#0c0e22ee;color:#fff3c4;font:600 15px system-ui,sans-serif;box-shadow:0 4px 20px #0008;border:1px solid #ffd27a66}
 #appAviso[hidden]{display:none}
@@ -22103,7 +22103,7 @@ if (self.HM_PISTA) (() => {
 </style>
 <script>
 {
-  const VER = '1.0.1';
+  const VER = '1.0.2';
   const aviso = document.getElementById('appAviso');
   const txt = document.getElementById('appAvisoTxt');
   let reg = null, recargando = false;
@@ -22132,6 +22132,8 @@ if (self.HM_PISTA) (() => {
     } catch (e) {}
   };
   if ('serviceWorker' in navigator) {
+    // En la primera visita no hay versión anterior: no recargar cuando el service worker toma el control
+    const habia = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(r => {
       reg = r;
       if (r.waiting && navigator.serviceWorker.controller) mostrar('', '');
@@ -22144,7 +22146,7 @@ if (self.HM_PISTA) (() => {
       revisar();
     }).catch(() => {});
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (recargando) return;
+      if (recargando || !habia) return;
       recargando = true;
       location.reload();
     });

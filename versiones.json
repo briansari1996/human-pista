@@ -1,6 +1,11 @@
 {
-  "actual": "1.0.1",
+  "actual": "1.0.2",
   "historial": [
+    {
+      "version": "1.0.2",
+      "fecha": "2026-12-17 01:47",
+      "nota": "Sin recarga extra en la primera visita"
+    },
     {
       "version": "1.0.1",
       "fecha": "2026-12-17 01:34",

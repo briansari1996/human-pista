@@ -5,6 +5,7 @@
 param([string]$Nota = "", [string]$Tipo = "parche")
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
+$env:Path += ";C:\Users\sari\AppData\Local\MinGit\cmd"
 $py = "C:\Users\sari\AppData\Local\Programs\Python\Python313\python.exe"
 & $py herramientas\armar_app.py $Tipo -n $Nota
 if ($LASTEXITCODE -ne 0) { throw "Falló el armado" }
