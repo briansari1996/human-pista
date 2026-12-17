@@ -23553,13 +23553,566 @@ if (self.HM_PISTA) (() => {
 })();
 } catch (e) { console.error('60-aspecto', e); }
 
+try {   // Etapa 0 del plan «Human corra fluido y se vea mejor» (17 dic 2026) · medidor en pantalla
+/* Una línea chica arriba al centro con lo que cuesta cada cuadro, para comparar antes y después en el celular:
+   fps · cuadros lentos (más de 50 ms) en los últimos 10 s · cpu y dibujo en ms (HM_PERF) · llamadas de dibujo · triángulos · resolución.
+   Tocarlo lo achica (solo fps) o lo agranda. En el celular viene encendido; en el PC, apagado.
+   Apagar o prender: menú ☰ (63-botones) o ?medidor=0 / ?medidor=1. Se guarda en hm-medidor ('1', 'min' o '0'). */
+(() => {
+  const KEY = 'hm-medidor';
+  const qs = (() => { try { return new URLSearchParams(location.search).get('medidor'); } catch (e) { return null; } })();
+  let modo = (() => { try { return localStorage.getItem(KEY); } catch (e) { return null; } })();
+  if (qs === '0' || qs === '1') modo = qs;
+  if (modo !== '1' && modo !== 'min' && modo !== '0') modo = isTouch ? '1' : '0';
+  const css = document.createElement('style');
+  css.textContent = '#hmMed{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 6px);z-index:70;padding:4px 9px;border-radius:9px;background:rgba(10,8,16,.62);color:#e8f6ea;font:600 11px/1.25 ui-monospace,Menlo,Consolas,monospace;white-space:nowrap;pointer-events:auto;cursor:pointer;user-select:none;-webkit-user-select:none}' +
+    '#hmMed[hidden]{display:none!important}#hmMed b{color:#9dffb0}#hmMed b.m{color:#ffd27a}#hmMed b.b{color:#ff8f8f}html.hm-taller #hmMed{top:calc(env(safe-area-inset-top,0px) + 56px)}';
+  document.head.appendChild(css);
+  const el = document.createElement('div'); el.id = 'hmMed'; el.title = 'Medidor de fluidez · toca para achicar'; document.body.appendChild(el);
+  const M = { fr: 0, t: 0, fps: 0, slow: [], last: '', modo };
+  const save = () => { try { localStorage.setItem(KEY, M.modo); } catch (e) {} };
+  function show() { el.hidden = M.modo === '0'; M.last = ''; }
+  el.addEventListener('click', e => { e.stopPropagation(); M.modo = M.modo === 'min' ? '1' : 'min'; save(); show(); draw(); });
+  for (const ev of ['pointerdown', 'mousedown', 'touchstart']) el.addEventListener(ev, e => e.stopPropagation(), { passive: true });
+  const col = f => f >= 50 ? '' : f >= 28 ? 'm' : 'b';
+  function draw() {
+    if (M.modo === '0') return;
+    const now = performance.now(); while (M.slow.length && now - M.slow[0] > 10000) M.slow.shift();
+    let txt;
+    if (M.modo === 'min') txt = '<b class="' + col(M.fps) + '">' + M.fps + ' fps</b>';
+    else {
+      const P = self.HM_PERF || { u: 0, r: 0, n: 0 }, n = Math.max(1, P.n);
+      let calls = 0, tris = 0; try { calls = renderer.info.render.calls; tris = renderer.info.render.triangles; } catch (e) {}
+      let pr = 1; try { pr = renderer.getPixelRatio(); } catch (e) {}
+      const R = self.HM_RAF, cap = R && R.fpsMax ? ' · tope ' + R.fpsMax : '';
+      txt = '<b class="' + col(M.fps) + '">' + M.fps + ' fps</b> · lentos ' + M.slow.length + cap +
+        '<br>cpu ' + (P.u / n).toFixed(1) + ' · dib ' + (P.r / n).toFixed(1) + ' ms · ' + calls + ' llam · ' + (tris / 1000).toFixed(0) + 'k tri · ' + pr.toFixed(2) + 'x';
+    }
+    if (txt !== M.last) { M.last = txt; el.innerHTML = txt; }
+  }
+  show();
+  const prevF = self.HM_FRAME;
+  self.HM_FRAME = (dt, now) => {
+    if (prevF) prevF(dt, now);
+    try {
+      M.fr++; const rdt = self.HM_RDT || dt; if (rdt > 0.05 && rdt < 0.25) M.slow.push(performance.now());
+      const t = performance.now(); if (!M.t) M.t = t;
+      if (t - M.t >= 500) { M.fps = Math.round(M.fr * 1000 / (t - M.t)); M.fr = 0; M.t = t; draw(); }
+    } catch (e) {}
+  };
+  self.HM_MEDIDOR = { M, set(m) { if (m === '1' || m === 'min' || m === '0') { M.modo = m; save(); show(); draw(); } } };
+})();
+} catch (e) { console.error('61-medidor', e); }
+
+try {   // Etapa 1 del plan «Human corra fluido y se vea mejor» (17 dic 2026) · fluidez en el celular
+/* Solo en táctil y apagable (menú ☰ o ?celular=0; se guarda en hm-celular). No borra nada: envuelve y se puede deshacer.
+   1. Ritmo parejo de cuadros (HM_RAF): en pantallas de 90–120 Hz el juego queda en 60 fijos en vez de saltar entre 70 y 90;
+      si igual no alcanza (menos de 40 fps por varios segundos) baja solo a 30 fijos. Menú ☰ → Cuadros: Auto · 60 · 30.
+      HM_RAF también sirve para la pausa del menú ☰ (detiene el juego y el dibujo mientras el menú está abierto).
+   2. Resolución tope 1,25 (antes podía subir a 1,6 con DPR 3,25 → casi el doble de píxeles que pintar).
+   3. Sombras solo del niño, el lobo y las mascotas (el resto ya no proyecta; el suelo sigue recibiendo sombra).
+   4. Contornos solo cerca (18 m en vez de 40) y detalle lejano hasta 85 m.
+   5. Sin filtro CSS sobre el canvas (contraste/brillo por zona): en el celular obliga a recomponer toda la pantalla cada cuadro.
+   6. Prepara los shaders al entrar (renderer.compile) para que no se trabe la primera vez que aparece algo. */
+(() => {
+  /* ---------- 1. ritmo de cuadros y pausa ---------- */
+  const nRAF = window.requestAnimationFrame.bind(window), nCAF = window.cancelAnimationFrame.bind(window);
+  const R = self.HM_RAF = { pause: false, k: 1, iv: 1000 / 60, hz: 60, fpsMax: 0, modo: 'auto', lento: false };
+  const Q = new Map(); let nid = 5e7, pend = false, lastRun = -1e9, lastTick = 0, wantedNext = false;
+  const ivs = [];
+  function tick(t) {
+    pend = false;
+    if (wantedNext && lastTick && t > lastTick) { const d = t - lastTick; if (d > 4 && d < 40) { ivs.push(d); if (ivs.length > 40) ivs.shift(); } }
+    lastTick = t; wantedNext = false;
+    if (R.pause) { if (Q.size) { pend = true; setTimeout(() => nRAF(tick), 120); } return; }
+    if (R.k > 1 && t - lastRun < R.k * R.iv - R.iv * 0.5) { if (Q.size) { pend = true; wantedNext = true; nRAF(tick); } return; }
+    lastRun = t;
+    const cbs = [...Q.values()]; Q.clear();
+    for (const cb of cbs) { try { cb(t); } catch (e) { setTimeout(() => { throw e; }); } }
+    if (Q.size && !pend) { pend = true; wantedNext = true; nRAF(tick); }
+  }
+  window.requestAnimationFrame = cb => { const id = nid++; Q.set(id, cb); if (!pend) { pend = true; wantedNext = true; nRAF(tick); } return id; };
+  window.cancelAnimationFrame = id => { if (Q.has(id)) Q.delete(id); else nCAF(id); };
+  function setK() {
+    if (ivs.length >= 12) { const s = ivs.slice().sort((a, b) => a - b); R.iv = s[s.length >> 1]; R.hz = Math.round(1000 / R.iv); }
+    let k = 1;
+    if (ON) {
+      if (R.modo === '30' || (R.modo === 'auto' && R.lento)) k = Math.max(1, Math.round(R.hz / 30));
+      else if (R.modo === '60' || R.modo === 'auto') k = Math.max(1, Math.round(R.hz / 60));
+    }
+    R.k = k; R.fpsMax = k > 1 ? Math.round(R.hz / k) : 0;
+  }
+
+  /* ---------- encendido ---------- */
+  const qs = (() => { try { return new URLSearchParams(location.search).get('celular'); } catch (e) { return null; } })();
+  let ON = isTouch; try { const v = localStorage.getItem('hm-celular'); if (v === '0') ON = false; if (v === '1') ON = true; } catch (e) {}
+  if (qs === '0') ON = false; if (qs === '1') ON = true;
+  try { const m = localStorage.getItem('hm-cuadros'); if (m === 'auto' || m === '60' || m === '30') R.modo = m; } catch (e) {}
+
+  /* ---------- 2. resolución ---------- */
+  const CAP = 1.25; const sp0 = renderer.setPixelRatio.bind(renderer); let want = renderer.getPixelRatio();
+  const eff = r => ON ? Math.min(r, CAP) : r;
+  renderer.setPixelRatio = r => { want = r; const v = eff(r); if (Math.abs(renderer.getPixelRatio() - v) > 0.001) sp0(v); };
+  const applyPR = () => { const v = eff(want); if (Math.abs(renderer.getPixelRatio() - v) > 0.001) sp0(v); };
+
+  /* ---------- 3. sombras solo de los personajes ---------- */
+  const offS = new Set();
+  function chars() {
+    const S = new Set(); try { if (model) S.add(model); } catch (e) {}
+    try { for (const p of PETS) if (p && p.g) S.add(p.g); } catch (e) {}
+    return S;
+  }
+  function shadowPass() {
+    if (!ON) return; const keep = chars();
+    for (const top of scene.children) {
+      if (keep.has(top) || top.isLight) continue;
+      let skin = false; top.traverse(o => { if (o.isSkinnedMesh) skin = true; }); if (skin) continue;   // personajes 3D con esqueleto
+      top.traverse(o => { if (o.castShadow && (o.isMesh || o.isInstancedMesh)) { o.castShadow = false; offS.add(o); } });
+    }
+  }
+  function shadowBack() { for (const o of offS) o.castShadow = true; offS.clear(); }
+
+  /* ---------- 4. contornos y detalle lejano ---------- */
+  const OC = 18, CUT = 85;
+  function cuts() { if (!ON) return; try { const C = HM_RND.C; if (C.ocut > OC) C.ocut = OC; if (C.cut > CUT) C.cut = CUT; } catch (e) {} }
+  const prevX = self.HM_EXTRA3; self.HM_EXTRA3 = (p, why) => { if (prevX) prevX(p, why); try { cuts(); } catch (e) {} };   // los Ajustes vuelven a calcularlos: se vuelve a poner el tope
+
+  /* ---------- 5. filtro CSS ---------- */
+  const css = document.createElement('style'); css.textContent = 'html.hm-cel canvas#c{filter:none!important}'; document.head.appendChild(css);
+
+  /* ---------- 6. shaders listos antes ---------- */
+  let compiled = 0;
+  function warm() { if (!ON) return; try { renderer.compile(scene, camera); compiled++; } catch (e) {} }
+
+  function apply() {
+    document.documentElement.classList.toggle('hm-cel', ON);
+    applyPR(); if (ON) { shadowPass(); cuts(); } else { shadowBack(); try { HM_RND.apply((JSON.parse(localStorage.getItem('hm-studio-pack') || 'null') || {}).visual || {}); } catch (e) {} }
+    setK();
+  }
+  apply();
+  setTimeout(warm, 1800);
+  try { const go = document.getElementById('ptGo'); if (go) go.addEventListener('click', () => setTimeout(() => { shadowPass(); warm(); }, 1600)); } catch (e) {}
+
+  /* revisiones periódicas: lo que aparece después (zonas, mapa nuevo) y si el equipo no alcanza 60 */
+  let n0 = -1, acc = 0, fr = 0, low = 0, high = 0;
+  setInterval(() => { try { if (ON) { const n = scene.children.length; if (n !== n0) { n0 = n; shadowPass(); } } } catch (e) {} }, 2000);
+  const prevF = self.HM_FRAME;
+  self.HM_FRAME = (dt, now) => {
+    if (prevF) prevF(dt, now);
+    try {
+      cuts(); fr++; acc += self.HM_RDT || dt;
+      if (acc >= 2) {
+        const fps = fr / acc; fr = 0; acc = 0; setK();
+        if (ON && R.modo === 'auto') {
+          if (!R.lento && R.hz >= 55 && fps < 40) { if (++low >= 3) { R.lento = true; low = 0; setK(); } } else low = 0;   // 6 s seguidos bajo 40 → 30 fijos (hasta recargar)
+        }
+      }
+    } catch (e) {}
+  };
+
+  self.HM_CELULAR = {
+    get on() { return ON; },
+    set(v) { ON = !!v; try { localStorage.setItem('hm-celular', ON ? '1' : '0'); } catch (e) {} apply(); },
+    cuadros(m) { if (m === 'auto' || m === '60' || m === '30') { R.modo = m; R.lento = false; try { localStorage.setItem('hm-cuadros', m); } catch (e) {} setK(); } },
+    info: () => ({ on: ON, k: R.k, hz: R.hz, fpsMax: R.fpsMax, lento: R.lento, pr: renderer.getPixelRatio(), sombrasApagadas: offS.size, compilado: compiled })
+  };
+})();
+} catch (e) { console.error('62-celular', e); }
+
+try {   // Etapa 2 del plan «Human corra fluido y se vea mejor» (17 dic 2026) · pantalla limpia en el celular
+/* Antes había ~35 botones a la vista. Ahora, en táctil:
+   · A la vista: Saltar · ✦ Juntos (acción) · 🌬 Aire (habilidad) · ⇄ Cambiar · ☰ (menú y pausa).
+   · Aparecen solos cuando sirven: ✋ usar (bUse), 🪝 Gancho (solo si hay dónde engancharse), Esquivar (solo colgado, para recoger la cuerda),
+     Embestir (solo con el lobo), el aviso de Enter (bAct) y 🧒🐺 si no está ⇄.
+   · El resto (Ajustes, Progreso, Mascotas, 🗺 zonas, 🌦 clima, ⭐ cuaderno) está en el menú ☰, que además pausa el juego.
+   · Las herramientas de prueba (🎯 sala, 🎬 Creator y Clip, 🧪 física, barra del laboratorio, 🪂👊⚙, elementos viejos, combo 🐺, combate)
+     vuelven todas con «🛠 Modo taller» en el menú ☰.
+   No borra ni cambia ningún botón: solo los esconde con CSS mientras html tenga la clase hm-limpio.
+   Apagar: menú ☰ → «Pantalla limpia: no», o ?limpio=0. Se guarda en hm-limpio y hm-taller. */
+(() => {
+  if (!isTouch) return;
+  const H = document.documentElement;
+  const qs = (() => { try { return new URLSearchParams(location.search).get('limpio'); } catch (e) { return null; } })();
+  const L = { on: true, taller: false, open: false };
+  try { if (localStorage.getItem('hm-limpio') === '0') L.on = false; L.taller = localStorage.getItem('hm-taller') === '1'; } catch (e) {}
+  if (qs === '0') L.on = false; if (qs === '1') L.on = true;
+  const OCULTOS = ['#bHit', '#bPet', '#bMed', '#bCtr', '#bFin', '#bHeal', '#bOnda', '#bEmp', '#bCDog', '#bCmd', '#bThrow', '#bSum', '#bLuz', '#bHowl', '#bBite',
+    '#bSwap', '.hud.tl .tools', '#bHmStudio2', '#bTune', '#bProg', '#bPets', '#bMoves', '#bHcMis', '#bHcMapa', '#bCombo', '#fisBar', '#fisCfg',
+    '#zonaBtn', '#salaBtn', '#fisBtn', '#cliBtn', '#escBtn', '#bPow', '#elBar', '#bElem', '#bDupla', '#bEsp', '#bQuieto', '#labBar', '#labNotes', '#ceBtn', '#bHcClip',
+    '#hmCmp', '.thelp', '#hint', '.hud.tl .brand', '#state', '#timer', '#best', '#cmdBar'];
+  const S = 'html.hm-limpio:not(.hm-taller) ';
+  const css = document.createElement('style');
+  css.textContent = OCULTOS.map(s => S + s).join(',') + '{display:none!important}' +
+    S + '#bGan.no{display:none!important}' +                                   // gancho: solo cuando hay dónde engancharse (o ya colgado)
+    'html.hm-limpio:not(.hm-taller):not(.hm-colgado) #bSlide{display:none!important}' +   // esquivar: solo colgado (mantenido = recoger la cuerda)
+    'html.hm-limpio:not(.hm-taller):not(.hm-sincambio) #quienBtn{display:none!important}' +   // 🧒🐺 solo si no está ⇄
+    'html.hm-limpio:not(.hm-taller):not(.hm-wolf):not(.hm-lobo) #bDash{display:none!important}' +   // embestir: solo con el lobo
+    'html.hm-limpio .hud.tr{margin-top:46px}' +
+    '#hmPausa{position:fixed;right:calc(10px + env(safe-area-inset-right,0px));top:calc(8px + env(safe-area-inset-top,0px));z-index:65;width:44px;height:44px;border-radius:12px;border:2px solid rgba(244,237,228,.45);background:rgba(22,20,34,.55);color:#f4ede4;font:700 22px/1 system-ui,sans-serif;display:none;align-items:center;justify-content:center;padding:0;touch-action:manipulation}' +
+    'html.hm-limpio #hmPausa{display:flex}' +
+    '#hmMenu{position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;background:rgba(8,6,14,.62);font:600 15px/1.2 system-ui,sans-serif;color:#f4ede4}#hmMenu[hidden]{display:none!important}' +
+    '#hmMenu .c{width:min(330px,calc(100vw - 28px));max-height:calc(100vh - 40px);overflow:auto;padding:16px;border-radius:18px;background:rgba(24,20,36,.96);border:1px solid rgba(242,193,78,.35);display:grid;gap:8px}' +
+    '#hmMenu h2{margin:0 0 4px;font-size:18px;color:#f2c14e;text-align:center;letter-spacing:.04em}#hmMenu small{color:rgba(244,237,228,.6);font-weight:500;font-size:12px;margin-top:4px}' +
+    '#hmMenu button{all:unset;box-sizing:border-box;cursor:pointer;padding:11px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);text-align:left}' +
+    '#hmMenu button.go{background:#f2c14e;color:#15121c;text-align:center;font-weight:800}#hmMenu .row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}#hmMenu .row button{text-align:center;padding:10px 4px;font-size:13px}' +
+    '#hmMenu .op{display:flex;justify-content:space-between;align-items:center}#hmMenu .op b{color:#9dffb0;font-weight:700}';
+  document.head.appendChild(css);
+
+  const pb = document.createElement('button'); pb.type = 'button'; pb.id = 'hmPausa'; pb.textContent = '☰'; pb.setAttribute('aria-label', 'Menú y pausa'); document.body.appendChild(pb);
+  const mn = document.createElement('div'); mn.id = 'hmMenu'; mn.hidden = true; mn.setAttribute('role', 'dialog'); mn.setAttribute('aria-label', 'Pausa'); document.body.appendChild(mn);
+  for (const el of [pb, mn]) for (const ev of ['pointerdown', 'mousedown', 'touchstart', 'touchmove', 'touchend']) el.addEventListener(ev, e => e.stopPropagation(), { passive: true });
+
+  const ABRIR = [['Ajustes', '#bTune'], ['Progreso', '#bProg'], ['Mascotas', '#bPets']];
+  const IR = [['🗺 Ir a una zona', '#zonaBtn'], ['🌦 Clima y hora', '#cliBtn'], ['⭐ Cuaderno y poderes', '#escBtn']];
+  const si = b => b ? 'sí' : 'no';
+  function draw() {
+    const med = self.HM_MEDIDOR ? HM_MEDIDOR.M.modo : '0', cel = self.HM_CELULAR ? HM_CELULAR.on : false, R = self.HM_RAF;
+    const cu = R ? R.modo : 'auto';
+    const has = s => !!document.querySelector(s);
+    mn.innerHTML = '<div class="c"><h2>Pausa</h2><button type="button" class="go" data-a="seguir">▶ Seguir</button>' +
+      '<div class="row">' + ABRIR.filter(a => has(a[1])).map(a => `<button type="button" data-c="${a[1]}">${a[0]}</button>`).join('') + '</div>' +
+      IR.filter(a => has(a[1])).map(a => `<button type="button" data-c="${a[1]}">${a[0]}</button>`).join('') +
+      '<small>Pantalla y fluidez</small>' +
+      `<button type="button" class="op" data-a="limpio"><span>Pantalla limpia</span><b>${si(L.on)}</b></button>` +
+      `<button type="button" class="op" data-a="taller"><span>🛠 Modo taller (todos los botones)</span><b>${si(L.taller)}</b></button>` +
+      (self.HM_CELULAR ? `<button type="button" class="op" data-a="cel"><span>Modo celular (más fluido)</span><b>${si(cel)}</b></button>` : '') +
+      (R ? `<button type="button" class="op" data-a="cuadros"><span>Cuadros por segundo</span><b>${cu === 'auto' ? 'Auto' : cu + ' fijos'}</b></button>` : '') +
+      (self.HM_MEDIDOR ? `<button type="button" class="op" data-a="med"><span>Medidor arriba</span><b>${med === '0' ? 'no' : med === 'min' ? 'chico' : 'sí'}</b></button>` : '') +
+      '</div>';
+  }
+  function pausa(v) { L.open = v; mn.hidden = !v; try { if (self.HM_RAF) HM_RAF.pause = v; } catch (e) {} if (v) draw(); }
+  pb.addEventListener('click', e => { e.stopPropagation(); pausa(!L.open); });
+  mn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (e.target === mn) { pausa(false); return; }
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.c) { const t = document.querySelector(b.dataset.c); pausa(false); if (t) setTimeout(() => { try { t.click(); } catch (er) {} }, 40); return; }
+    const a = b.dataset.a;
+    if (a === 'seguir') { pausa(false); return; }
+    if (a === 'limpio') { L.on = !L.on; try { localStorage.setItem('hm-limpio', L.on ? '1' : '0'); } catch (er) {} cls(); if (!L.on) { pausa(false); return; } }
+    if (a === 'taller') { L.taller = !L.taller; try { localStorage.setItem('hm-taller', L.taller ? '1' : '0'); } catch (er) {} cls(); }
+    if (a === 'cel' && self.HM_CELULAR) HM_CELULAR.set(!HM_CELULAR.on);
+    if (a === 'cuadros' && self.HM_CELULAR) { const m = HM_RAF.modo; HM_CELULAR.cuadros(m === 'auto' ? '60' : m === '60' ? '30' : 'auto'); }
+    if (a === 'med' && self.HM_MEDIDOR) { const m = HM_MEDIDOR.M.modo; HM_MEDIDOR.set(m === '1' ? 'min' : m === 'min' ? '0' : '1'); }
+    draw();
+  });
+  addEventListener('keydown', e => { if (L.open && (e.code === 'Escape' || e.code === 'Enter')) { e.stopPropagation(); pausa(false); } }, true);
+  document.addEventListener('visibilitychange', () => { try { if (document.hidden && L.on && !L.open && self.HM_RAF) pausa(true); } catch (e) {} });   // al volver de otra app, el juego espera en pausa
+
+  function cls() { H.classList.toggle('hm-limpio', L.on); H.classList.toggle('hm-taller', L.on && L.taller); }
+  cls();
+  // clases de contexto, cada 0,25 s (no por cuadro)
+  setInterval(() => {
+    try {
+      if (!L.on) return;
+      let col = false; try { col = !!(self.HM_GANCHO && HM_GANCHO.G.on); } catch (e) {} H.classList.toggle('hm-colgado', col);
+      const c = document.getElementById('bCambio'); let sin = true;
+      if (c && !c.hidden) { const cs = getComputedStyle(c); sin = cs.display === 'none' || cs.visibility === 'hidden'; }
+      H.classList.toggle('hm-sincambio', sin);
+    } catch (e) {}
+  }, 250);
+  self.HM_LIMPIO = { L, pausa, cls };
+})();
+} catch (e) { console.error('63-botones', e); }
+
+try {   // Modelos y animaciones nuevas (17 dic 2026): animaciones hechas a mano para el niño, lobo nuevo y 3 edades de cada uno
+/* Cómo funciona
+   · Niño: el modelo 3D de siempre (33p) sigue copiando la pose del niño de piezas (HM_RIG). Encima se mezcla una animación
+     hecha a mano (Quaternius, Universal Animation Library 1 y 2, CC0) elegida según lo que hace: quieto, caminar, trotar, correr,
+     saltar, caer, aterrizar, rodar, barrida, golpes, recibir golpe, sentarse. Las animaciones ya vienen pasadas a su esqueleto
+     (modelos/nino-anims.json, giros en Int16). Volteretas, trepar, correr por la pared, colgarse, guardia y meditar siguen
+     con la pose de antes: la mezcla baja a cero con suavidad y vuelve sola.
+   · Lobo: el lobo de Quaternius (modelos/lobo-glb.json, CC0) con sus animaciones (reposo, caminar, galope, salto, ataque, comer).
+     Va colgado del lobo del juego (misma posición, giro y tamaño), que sigue haciendo todo lo demás invisible.
+   · Edades: niño · joven · adulto y cachorro · joven · adulto, cambiando las proporciones del esqueleto (largo de piernas,
+     torso, brazos, cuello; tamaño de la cabeza). En Ajustes. «Auto» deja al niño de niño y al lobo según su tamaño en el juego.
+   · Ajustes: hm-anim2 (animaciones nuevas sí/no), hm-edad-nino, hm-lobo2 (lobo nuevo sí/no), hm-edad-lobo. */
+const HM_MODELOS = (() => {
+  const ls = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  const CFG = { nino3d: ls('hm-nino3d2', '1') !== '0', anim: ls('hm-anim2', '1') !== '0', edadNino: ls('hm-edad-nino', 'nino'), lobo: ls('hm-lobo2', '1') !== '0', edadLobo: ls('hm-edad-lobo', 'auto') };
+  const X = { err: null };
+  // los modelos vienen en base64 dentro de un .json (modelos/<nombre>-glb.json): el artifact no sirve .glb
+  const getGlb = nm => fetch(BASE + nm + '-glb.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(j => { const s = atob(j.glb), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; });
+  const BASE = (() => { try { return new URL('modelos/', location.href).href; } catch (e) { return 'modelos/'; } })();
+
+  /* ---------- proporciones por edad: [ancho, largo] por hueso ---------- */
+  const norm = s => String(s).replace(/^mixamorig[_:]?/i, '').replace(/[\[\]\.:\/]/g, '_').toLowerCase();
+  const EDAD_NINO = {
+    nino: {},
+    joven: { hips: [1.06, 1.06], spine: [1.04, 1.12], spine1: [1.06, 1.12], spine2: [1.1, 1.1], neck: [1, 1.25], head: [0.9, 0.9],
+      leftshoulder: [1, 1.18], rightshoulder: [1, 1.18], leftarm: [1.05, 1.16], rightarm: [1.05, 1.16], leftforearm: [1.05, 1.14], rightforearm: [1.05, 1.14], lefthand: [1.05, 1.08], righthand: [1.05, 1.08],
+      leftupleg: [1.06, 1.2], rightupleg: [1.06, 1.2], leftleg: [1.05, 1.2], rightleg: [1.05, 1.2], leftfoot: [1.05, 1.1], rightfoot: [1.05, 1.1] },
+    adulto: { hips: [1.12, 1.1], spine: [1.1, 1.2], spine1: [1.14, 1.2], spine2: [1.2, 1.16], neck: [1.1, 1.4], head: [0.82, 0.84],
+      leftshoulder: [1.05, 1.35], rightshoulder: [1.05, 1.35], leftarm: [1.14, 1.3], rightarm: [1.14, 1.3], leftforearm: [1.12, 1.26], rightforearm: [1.12, 1.26], lefthand: [1.1, 1.14], righthand: [1.1, 1.14],
+      leftupleg: [1.14, 1.36], rightupleg: [1.14, 1.36], leftleg: [1.1, 1.36], rightleg: [1.1, 1.36], leftfoot: [1.1, 1.16], rightfoot: [1.1, 1.16] }
+  };
+  const ALTO_NINO = { nino: 1, joven: 1.6 / 1.35, adulto: 1.78 / 1.35 };
+  const leg = (w, l) => ({ frontupperleg_l: [w, l], frontupperleg_r: [w, l], frontlowerleg_l: [w, l], frontlowerleg_r: [w, l], backupperleg_l: [w, l], backupperleg_r: [w, l], backlowerleg_l: [w, l], backlowerleg_r: [w, l], backleg_l: [w, l], backleg_r: [w, l] });
+  const EDAD_LOBO = {
+    cachorro: Object.assign({ head: [1.4, 1.35], neck1: [1.1, 0.75], torso: [1.05, 0.8], torso2: [1.05, 0.8], torso3: [1.05, 0.85], ear1_l: [1.2, 1.25], ear1_r: [1.2, 1.25], tail1: [1.1, 0.7] }, leg(1.2, 0.8)),
+    joven: Object.assign({ head: [1.12, 1.1], torso2: [1, 0.95], ear1_l: [1.05, 1.08], ear1_r: [1.05, 1.08] }, leg(1, 0.95)),
+    adulto: Object.assign({ head: [1, 1], neck1: [1.1, 1.05], torso: [1.12, 1.05], torso2: [1.12, 1.05], torso3: [1.08, 1.05] }, leg(1.06, 1.04))
+  };
+  const ALTO_LOBO = { cachorro: 0.6, joven: 0.82, adulto: 1 };   // respecto del lobo del juego
+  // alto del esqueleto (de los pies a lo más alto) en la pose de reposo
+  function boneSpan(root) { root.updateMatrixWorld(true); let lo = Infinity, hi = -Infinity; const p = new THREE.Vector3(); root.traverse(o => { if (o.isBone) { o.getWorldPosition(p); lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); } }); return hi > lo ? hi - lo : 1; }
+  function applyAge(bones, spec) {
+    for (const b of bones) { if (!b.userData.s0) b.userData.s0 = b.scale.clone(); b.scale.copy(b.userData.s0); }
+    for (const b of bones) {
+      const s = spec[norm(b.name)]; if (!s) continue; const [w, l] = s;
+      b.scale.x *= w; b.scale.y *= l; b.scale.z *= w;
+      for (const c of b.children) if (c.isBone) { c.scale.x /= w; c.scale.y /= l; c.scale.z /= w; }
+    }
+  }
+
+  /* ================= NIÑO ================= */
+  const N = { data: null, loading: false, st: null, mixer: null, acts: {}, bones: [], cur: null, w: 0, last: 0, edad: null, ageK: 1, landT: 0, wasAir: false, atkN: 0, atkWas: null, hitT: 0, failed: false, fitN: 0 };
+  function loadAnims() {
+    if (N.loading || N.data || N.failed) return; N.loading = true;
+    fetch(BASE + 'nino-anims.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(j => { N.data = j; }).catch(e => { N.failed = true; X.err = 'niño: ' + e.message; console.warn('[modelos] animaciones del niño', e); })
+      .finally(() => { N.loading = false; });
+  }
+  function decode(c, nb) {
+    const s = atob(c.q), u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
+    const I = new Int16Array(u8.buffer), n = c.n, out = [];
+    for (let j = 0; j < nb; j++) { const v = new Float32Array(n * 4); for (let i = 0; i < n; i++) for (let a = 0; a < 4; a++) v[i * 4 + a] = I[(i * nb + j) * 4 + a] / 32767; out.push(v); }
+    return out;
+  }
+  function setupNino(st) {
+    const D = N.data, byName = new Map(); st.Rg.root.traverse(o => { if (o.isBone) byName.set(o.name, o); });
+    const bones = D.bones.map(n => byName.get(n)); if (bones.some(b => !b)) { X.err = 'niño: el esqueleto no coincide (¿niño editado?)'; return false; }
+    const mixer = new THREE.AnimationMixer(st.Rg.root), acts = {};
+    for (const [k, c] of Object.entries(D.clips)) {
+      const V = decode(c, bones.length), times = new Float32Array(c.n); for (let i = 0; i < c.n; i++) times[i] = Math.min(c.d, i / D.fps);
+      const clip = new THREE.AnimationClip(k, c.d, bones.map((b, j) => new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', times, V[j])));
+      const a = mixer.clipAction(clip); a.enabled = true; a.setEffectiveWeight(0);
+      if (/^(jumpStart|jumpLand|roll|jab|cross|hook|hit|spellShoot|ninjaStart|ninjaLand|pickup|death|knock|throwIt|climbUp|interact|yes)$/.test(k)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+      acts[k] = a;
+    }
+    Object.assign(N, { st, mixer, acts, bones, cur: null, w: 0, edad: null });
+    return true;
+  }
+  function play(k, fade, speed) {
+    const a = N.acts[k]; if (!a) return;
+    if (speed !== undefined) a.timeScale = speed;
+    if (N.cur === k) return;
+    const prev = N.cur && N.acts[N.cur]; a.reset(); a.setEffectiveWeight(1); a.play();
+    if (prev) prev.crossFadeTo(a, fade === undefined ? 0.22 : fade, false); else a.fadeIn(0.15);
+    N.cur = k;
+  }
+  // qué animación toca ahora; null = la pose de antes (volteretas, trepar…)
+  const g = f => { try { return f(); } catch (e) { return undefined; } };
+  function choose(dt) {
+    const s = g(() => pl.state), hs = g(() => Math.hypot(pl.vel.x, pl.vel.z)) || 0, vy = g(() => pl.vel.y) || 0;
+    if (g(() => AN.flipT > 0 || AN.spinT > 0 || AN.sideT > 0 || AN.trk || AN.medT >= 0 || pl.guard)) return null;
+    if (g(() => STORY.st().faint > 0)) return null;
+    // golpes: uno distinto cada vez
+    const atk = g(() => AN.atk);
+    if (atk && !atk.preview) { if (atk !== N.atkWas) { N.atkWas = atk; N.atkN++; } return [['jab', 'cross', 'hook'][N.atkN % 3], 1.15]; }
+    N.atkWas = null;
+    if (g(() => COMBAT.hurtT > 0)) N.hitT = 0.3; N.hitT -= dt; if (N.hitT > 0) return ['hit', 1];
+    if (s === 'air') { N.wasAir = true; N.landT = 0; return vy > 1.5 ? ['jumpStart', 1.4] : ['jumpLoop', 1]; }
+    if (N.wasAir && g(() => pl.ground)) { N.wasAir = false; N.landT = 0.32; }
+    if (s === 'slide') return ['slide', 1];
+    if (s === 'roll') return ['roll', 1.25];
+    if (s === 'prejump') return ['crouch', 1];
+    if (s === 'charge') return ['spellIdle', 1];
+    if (s === 'runcharge') return ['sprint', 1.1];
+    if (s !== 'idle' && s !== 'run' && s !== 'skid') return null;
+    if (N.landT > 0) { N.landT -= dt; return ['jumpLand', 1.6]; }
+    if (g(() => AN.sitT > 0.5)) return ['sit', 1];
+    if (s === 'skid') return ['walk', 0.8];
+    if (s === 'run' || hs > 0.4) {
+      if (hs < 2.6) return ['walk', Math.max(0.6, hs / 1.35)];
+      if (hs < 5.8) return ['jog', Math.max(0.8, hs / 3.7)];
+      return ['sprint', Math.max(0.9, hs / 6.6)];
+    }
+    return ['idle', 1];
+  }
+  const _pq = [], _pp = new THREE.Vector3();
+  function overlay(st) {
+    if (!CFG.anim || st !== N.st || !N.mixer) return;
+    const now = performance.now(), dt = N.last ? Math.min(0.1, (now - N.last) / 1000) : 0.016; N.last = now;
+    const pick = choose(dt); X.calls = (X.calls || 0) + 1; X.s = g(() => pl.state);
+    const wantW = pick ? 1 : 0; N.w += (wantW - N.w) * Math.min(1, dt * (wantW ? 9 : 12));
+    if (pick) play(pick[0], undefined, pick[1]);
+    if (N.w < 0.01) return;
+    // la pose de antes (ya puesta por HM_RIG.update) → mezcla con la animación
+    const B = N.bones; for (let i = 0; i < B.length; i++) { (_pq[i] || (_pq[i] = new THREE.Quaternion())).copy(B[i].quaternion); }
+    const hip = B[0]; _pp.copy(hip.position);
+    N.mixer.update(dt);
+    for (let i = 0; i < B.length; i++) { const q = B[i].quaternion; if (N.w < 0.999) q.copy(_pq[i].slerp(q, N.w)); }
+    hip.position.copy(_pp);                                                  // la altura de la cadera la sigue poniendo el juego (plant)
+    st.Rg.root.updateMatrixWorld(true);
+  }
+  function edadNino(st) {
+    const e = EDAD_NINO[CFG.edadNino] ? CFG.edadNino : 'nino'; if (N.edad === e) return;
+    const bones = []; st.Rg.root.traverse(o => { if (o.isBone) bones.push(o); });
+    applyAge(bones, EDAD_NINO.nino); const h0 = boneSpan(st.Rg.root); applyAge(bones, EDAD_NINO[e]); const h1 = boneSpan(st.Rg.root);
+    N.ageK = ALTO_NINO[e] * h0 / Math.max(1e-3, h1); N.edad = e;
+  }
+  /* El niño 3D: este módulo lo carga (modelos/nino.glb) y lo cuelga del niño del juego con HM_RIG, como hacía 33p.
+     El maniquí de la pista se esconde mientras está el 3D; con «Maniquí» en Ajustes vuelve todo como antes. */
+  function loadBoy() {
+    if (N.bLoading || N.buf || N.bFailed) return; N.bLoading = true;
+    getGlb('nino')
+      .then(b => { N.buf = b; }).catch(e => { N.bFailed = true; X.err = 'niño 3D: ' + e.message; }).finally(() => { N.bLoading = false; });
+  }
+  async function setupBoy() {
+    const Rg = await HM_GLB.rigParse(N.buf.slice(0), { srgb: true });
+    try { HM_GLB.toonize(Rg.root, 'dibujo'); } catch (e) {}
+    Rg.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.userData.man = 1; (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m) m.userData.noSplit = true; }); } });   // man: el maniquí de la pista esconde todo lo demás · noSplit: sin el sombreado «mitad luz / mitad sombra» (rayas moradas)
+    const R = { head, chest, pelvis, neck, armL, armR, legL, legR };
+    const st = HM_RIG.attach(R, model, Rg, HM_RIG.auto(Rg.bones)); if (!st) throw new Error('sin esqueleto');
+    st.k0 = 1; st.twist = true;
+    if (!setupNino(st)) throw new Error('esqueleto distinto');
+    N.edad = null; edadNino(st);
+  }
+  /* tamaño: de la cabeza a los pies, el del niño del juego (el maniquí, alto de adulto) por la edad elegida.
+     Como el modelo copia la pose del juego, la proporción vale en cualquier pose; se corrige de a poco cada cuadro. */
+  const REL = { nino: 0.76, joven: 0.9, adulto: 1 };
+  const _h1 = new THREE.Vector3(), _h2 = new THREE.Vector3(), _h3 = new THREE.Vector3();
+  function fitBoy(st) {
+    const O = st.O, M = st.M; if (!O.head || !O.footL || !O.footR || !M.head || !M.footL || !M.footR) return;
+    const kh = O.head.getWorldPosition(_h1).y - Math.min(O.footL.getWorldPosition(_h2).y, O.footR.getWorldPosition(_h3).y);
+    const mh = M.head.getWorldPosition(_h1).y - Math.min(M.footL.getWorldPosition(_h2).y, M.footR.getWorldPosition(_h3).y);
+    if (kh < 0.3 || mh < 0.05) return;                                       // acostado, volteretas: no medir
+    const r = Math.max(0.6, Math.min(1.6, kh * (REL[N.edad] || 0.76) / mh));
+    st.k0 *= 1 + (r - 1) * (N.fitN++ < 20 ? 1 : 0.15);
+  }
+  const isMine = o => { for (let x = o; x; x = x.parent) if (N.st && x === N.st.holder) return true; return false; };
+  function hideMan(on) { model.traverse(o => { if (!o.userData) return; if (on) { if (o.userData.man && o.visible && !isMine(o)) { o.visible = false; o.userData.n3Hid = 1; } } else if (o.userData.n3Hid) { o.visible = true; delete o.userData.n3Hid; } }); }
+  const _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3(), _hs = new THREE.Vector3();
+  function plantBoy(st) {                                                    // pies donde están los del niño del juego
+    const M = st.M, H = M.hips; if (!H || !M.footL || !M.footR) return;
+    st.holder.getWorldScale(_hs); const myAnk = 0.085 * _hs.y; model.getWorldScale(_p2); const kidAnk = 0.074 * _p2.y;
+    const my = Math.min(M.footL.getWorldPosition(_p1).y, M.footR.getWorldPosition(_p2).y) - myAnk;
+    const kid = Math.min(legL.an.getWorldPosition(_p1).y, legR.an.getWorldPosition(_p2).y) - kidAnk;
+    const d = kid - my; if (!isFinite(d) || Math.abs(d) < 1e-4) return;
+    H.getWorldPosition(_p1); _p1.y += d; H.parent.updateMatrixWorld(true); H.position.copy(H.parent.worldToLocal(_p1)); H.updateMatrixWorld(true);
+  }
+  let hideT = 0;
+  function frameNino(dt) {
+    if (!CFG.nino3d) { if (N.st) { N.st.holder.visible = false; hideMan(false); } return; }
+    if (!N.data) { loadAnims(); return; }
+    if (!N.st) { if (!N.buf) { loadBoy(); return; } if (!N.busy && !N.bFailed) { N.busy = true; setupBoy().catch(e => { N.bFailed = true; X.err = 'niño 3D: ' + e.message; console.warn('[modelos] niño 3D', e); }); } return; }
+    N.st.holder.visible = model.visible !== false;
+    hideT -= dt; if (hideT <= 0) { hideT = 0.3; hideMan(true); }
+    if (N.edad !== CFG.edadNino) { edadNino(N.st); N.fitN = 0; }
+  }
+  // cada cuadro, justo antes de dibujar: copia la pose del juego, mezcla la animación y planta los pies
+  try { const r0 = renderer.render.bind(renderer); renderer.render = function (s, c) {
+      if (s === scene && CFG.nino3d && N.st && N.st.holder.visible) { try { HM_RIG.update(N.st, model); fitBoy(N.st); overlay(N.st); plantBoy(N.st); if (HM_RIG.follow) HM_RIG.follow(N.st); } catch (e) { X.err = 'dibujo: ' + e.message; } }
+      const out = r0(s, c);
+      if (X.snap && s === scene) { const nm = X.snap; X.snap = null; try { renderer.domElement.toBlob(b => { fetch('http://127.0.0.1:8768/salida/' + nm, { method: 'POST', mode: 'no-cors', body: b }); X.snapOk = nm; }, 'image/jpeg', 0.8); } catch (e) { X.err = 'foto: ' + e.message; } }   // para probar: HM_MODELOS.X.snap = 'foto.jpg'
+      return out; }; } catch (e) { X.err = 'render: ' + e.message; }
+
+  /* ================= LOBO ================= */
+  const L = { buf: null, loading: false, failed: false, D: null, Rg: null, holder: null, mixer: null, acts: {}, cur: null, oldH: 0, prev: new THREE.Vector3(), has: false, vy: 0, hs: 0, edad: null, idleT: 0, hideT: 0, h0: 1 };
+  function loadLobo() {
+    if (L.loading || L.buf || L.failed) return; L.loading = true;
+    getGlb('lobo')
+      .then(b => { L.buf = b; }).catch(e => { L.failed = true; X.err = 'lobo: ' + e.message; console.warn('[modelos] lobo', e); }).finally(() => { L.loading = false; });
+  }
+  const mine = o => { for (let x = o; x; x = x.parent) if (x === L.holder) return true; return false; };
+  function hideOld(D) { D.g.traverse(o => { if (!o.isMesh || mine(o) || !o.visible) return; o.visible = false; o.userData.lobo2Hid = 1; }); }
+  function showOld(D) { D.g.traverse(o => { if (o.userData.lobo2Hid) { o.visible = true; delete o.userData.lobo2Hid; } }); }
+  function measureOld(D) {
+    const bb = new THREE.Box3(), b2 = new THREE.Box3(); D.g.updateMatrixWorld(true);
+    D.g.traverse(o => { if (!o.isMesh || mine(o) || !o.geometry || !(o.visible || o.userData.lobo2Hid)) return; if (o.userData.ol) return; const gg = o.geometry; if (!gg.boundingBox) gg.computeBoundingBox(); b2.copy(gg.boundingBox).applyMatrix4(o.matrixWorld); bb.union(b2); });
+    if (bb.isEmpty()) return 0; const s = new THREE.Vector3(); D.g.getWorldScale(s); return (bb.max.y - bb.min.y) / Math.max(1e-3, s.y);
+  }
+  async function setupLobo(D) {
+    const Rg = await HM_GLB.rigParse(L.buf.slice(0), { srgb: true });
+    for (const m of Rg.skinned) { m.bind(m.skeleton, new THREE.Matrix4()); m.castShadow = true; m.frustumCulled = false; }   // este archivo trae la malla con escala 100: se ata sin ella
+    try { HM_GLB.toonize(Rg.root, 'dibujo'); } catch (e) {}
+    Rg.root.traverse(o => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m) m.userData.noSplit = true; }); });
+    const holder = new THREE.Group(); holder.name = 'lobo2'; holder.add(Rg.root);
+    const mixer = new THREE.AnimationMixer(Rg.root), acts = {};
+    for (const c of Rg.clips) { if (c.name.includes('|')) continue; const a = mixer.clipAction(c); if (/Jump_ToIdle|Death|Attack|HitReact/.test(c.name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } acts[c.name] = a; }
+    L.oldH = measureOld(D) || 0.6;
+    D.g.add(holder);
+    Object.assign(L, { D, Rg, holder, mixer, acts, cur: null, has: false, edad: null });
+    hideOld(D);
+  }
+  function loboPlay(k, speed) { const a = L.acts[k]; if (!a) return; if (speed !== undefined) a.timeScale = speed; if (L.cur === k) return; const p = L.cur && L.acts[L.cur]; a.reset().play(); if (p) p.crossFadeTo(a, 0.25, false); L.cur = k; }
+  function edadLobo() {
+    let e = CFG.edadLobo; const auto = !EDAD_LOBO[e];
+    if (auto) e = L.oldH < 0.42 ? 'cachorro' : L.oldH < 0.6 ? 'joven' : 'adulto';
+    if (L.edad === e && L.auto === auto) return;
+    const bones = []; L.Rg.root.traverse(o => { if (o.isBone) bones.push(o); });
+    L.Rg.root.scale.setScalar(1); L.Rg.root.position.set(0, 0, 0);
+    applyAge(bones, EDAD_LOBO[e]);
+    const want = auto ? L.oldH : 0.62 * ALTO_LOBO[e];                       // en «Auto» mide lo mismo que el lobo del juego
+    const k = want / Math.max(1e-3, boneSpan(L.Rg.root)); L.Rg.root.scale.setScalar(k); L.Rg.root.updateMatrixWorld(true);
+    let lo = Infinity; const p = new THREE.Vector3(); L.Rg.root.traverse(o => { if (o.isBone) { o.getWorldPosition(p); lo = Math.min(lo, p.y); } });
+    const base = new THREE.Vector3(); L.holder.getWorldPosition(base); const s = new THREE.Vector3(); L.holder.getWorldScale(s);
+    L.Rg.root.position.y = -(lo - base.y) / Math.max(1e-3, s.y);            // las patas en el suelo del lobo
+    L.edad = e; L.auto = auto;
+  }
+  function frameLobo(dt) {
+    const D = g(() => PETS.find(p => p.dog)); if (!D || !D.g) return;
+    if (!CFG.lobo) { if (L.holder) { showOld(L.D); L.holder.visible = false; } return; }
+    if (!L.Rg) { if (!L.buf) { loadLobo(); return; } if (!L.busy) { L.busy = true; setupLobo(D).catch(e => { L.failed = true; X.err = 'lobo: ' + e.message; console.warn('[modelos] lobo', e); }); } return; }
+    if (L.D !== D) { L.D = D; D.g.add(L.holder); L.oldH = measureOld(D) || L.oldH; L.edad = null; }
+    L.holder.visible = D.g.visible !== false;
+    L.hideT -= dt; if (L.hideT <= 0) { L.hideT = 0.3; hideOld(D); }
+    // el lobo del juego se pone de pie, a la altura del suelo: el modelo nuevo va en el mismo lugar (el grupo del lobo está en sus patas)
+    L.holder.position.set(0, 0, 0);
+    edadLobo();
+    // movimiento: medido por cuánto se movió el lobo
+    const p = new THREE.Vector3(); D.g.getWorldPosition(p);
+    if (L.has && dt > 0) { const v = p.clone().sub(L.prev).divideScalar(dt); L.hs += (Math.hypot(v.x, v.z) - L.hs) * Math.min(1, dt * 8); L.vy += (v.y - L.vy) * Math.min(1, dt * 10); }
+    L.prev.copy(p); L.has = true;
+    const low = g(() => D.body && D.rig && D.body.position.y < D.rig.H * 0.78);   // sentado o echado
+    if (Math.abs(L.vy) > 1.6 && L.hs > 0.6) loboPlay('Gallop_Jump', 1);
+    else if (L.hs > 2.6) loboPlay('Gallop', Math.max(0.8, L.hs / 4.2));
+    else if (L.hs > 0.25) loboPlay('Walk', Math.max(0.6, L.hs / 1.15));
+    else if (low) loboPlay('Idle_2_HeadLow', 1);
+    else { L.idleT -= dt; if (!/^Idle|^Eating/.test(L.cur || '') || L.idleT <= 0) { L.idleT = 6 + Math.random() * 6; const r = Math.random(); loboPlay(r < 0.6 ? 'Idle' : r < 0.85 ? 'Idle_2' : 'Eating', 1); } }
+    L.mixer.update(dt);
+  }
+
+  /* ---------- ajustes ---------- */
+  function ui() {
+    const P = document.getElementById('panel'); if (!P) return; let box = document.getElementById('modelosBox');
+    if (!box) { box = document.createElement('div'); box.id = 'modelosBox'; box.style.cssText = 'display:grid;gap:8px;margin:10px 0;padding-top:10px;border-top:1px solid rgba(255,255,255,.15)'; P.appendChild(box);
+      box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k, v = b.dataset.v;
+        if (k === 'nino3d') { CFG.nino3d = v === '1'; lsSet('hm-nino3d2', v); if (CFG.nino3d && N.st) N.st.holder.visible = true; }
+        if (k === 'anim') { CFG.anim = v === '1'; lsSet('hm-anim2', v); }
+        if (k === 'edadNino') { CFG.edadNino = v; lsSet('hm-edad-nino', v); }
+        if (k === 'lobo') { CFG.lobo = v === '1'; lsSet('hm-lobo2', v); if (CFG.lobo && L.holder) L.holder.visible = true; }
+        if (k === 'edadLobo') { CFG.edadLobo = v; lsSet('hm-edad-lobo', v); L.edad = null; }
+        ui(); try { canvas.focus(); } catch (er) {} }); }
+    const row = (t, k, opts, cur) => '<div style="font-weight:700;margin-top:4px">' + t + '</div><div style="display:flex;gap:6px;flex-wrap:wrap">' + opts.map(([v, n]) => '<button data-k="' + k + '" data-v="' + v + '" style="padding:6px 10px;border-radius:999px;border:1px solid ' + (String(cur) === v ? '#f2c14e' : 'rgba(255,255,255,.25)') + ';background:transparent;color:inherit">' + n + '</button>').join('') + '</div>';
+    box.innerHTML = row('Niño', 'nino3d', [['1', 'Modelo 3D'], ['0', 'Maniquí']], CFG.nino3d ? '1' : '0') + row('Animaciones del niño', 'anim', [['1', 'Nuevas'], ['0', 'Antes']], CFG.anim ? '1' : '0') +
+      row('Edad del niño', 'edadNino', [['nino', 'Niño'], ['joven', 'Joven'], ['adulto', 'Adulto']], CFG.edadNino) +
+      row('Lobo', 'lobo', [['1', 'Nuevo'], ['0', 'Antes']], CFG.lobo ? '1' : '0') +
+      row('Edad del lobo', 'edadLobo', [['auto', 'Auto'], ['cachorro', 'Cachorro'], ['joven', 'Joven'], ['adulto', 'Adulto']], CFG.edadLobo) +
+      '<div style="opacity:.7;font-size:.85em">Animaciones y lobo: Quaternius (CC0).</div>';
+  }
+  setTimeout(() => { try { ui(); } catch (e) {} }, 600);
+  function frame(dt) {
+    try { frameNino(dt); } catch (e) { X.err = 'niño: ' + e.message; }
+    try { frameLobo(dt); } catch (e) { X.err = 'lobo: ' + e.message; }
+  }
+  const dbg = () => ({ flip: g(() => AN.flipT), spin: g(() => AN.spinT), side: g(() => AN.sideT), trk: g(() => !!AN.trk), med: g(() => AN.medT), guard: g(() => pl.guard), faint: g(() => STORY.st().faint), atk: g(() => !!AN.atk), hurt: g(() => COMBAT.hurtT) });
+  return { CFG, X, N, L, frame, ui, dbg, EDAD_NINO, EDAD_LOBO };
+})();
+self.HM_MODELOS = HM_MODELOS;
+const prevFMod = self.HM_FRAME; self.HM_FRAME = (dt, now) => { if (prevFMod) prevFMod(dt, now); try { HM_MODELOS.frame(dt); } catch (e) {} };
+} catch (e) { console.error('Modelos nuevos', e); }
+
 })();
 
 </script>
 
 
 <div id="appAviso" hidden><span id="appAvisoTxt"></span><button id="appAvisoSi" type="button">Actualizar</button><button id="appAvisoNo" type="button" aria-label="Más tarde">✕</button></div>
-<div id="appVer">v1.1.0</div>
+<div id="appVer">v1.2.0</div>
 <style>
 #appAviso{position:fixed;z-index:99999;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:8px 8px 8px 16px;border-radius:999px;background:#0c0e22ee;color:#fff3c4;font:600 15px system-ui,sans-serif;box-shadow:0 4px 20px #0008;border:1px solid #ffd27a66}
 #appAviso[hidden]{display:none}
@@ -23570,7 +24123,7 @@ if (self.HM_PISTA) (() => {
 </style>
 <script>
 {
-  const VER = '1.1.0';
+  const VER = '1.2.0';
   const aviso = document.getElementById('appAviso');
   const txt = document.getElementById('appAvisoTxt');
   let reg = null, recargando = false;

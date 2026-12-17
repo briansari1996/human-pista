@@ -89,6 +89,9 @@ def main():
     SALIDA.mkdir(exist_ok=True)
     bajar_vendor()
     (SALIDA / 'index.html').write_text(html, encoding='utf-8')
+    modelos = RAIZ / 'juego' / 'modelos'          # niño 3D, lobo y animaciones (los carga juego/64-modelos.js)
+    if modelos.is_dir():
+        shutil.copytree(modelos, SALIDA / 'modelos')
     for f in PLANTILLA.iterdir():
         if f.name in ('cabeza.html', 'pie.html'):
             continue

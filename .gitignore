@@ -1,2 +1,4 @@
 vendor-cache/
 __pycache__/
+assets/descargas/
+assets/salida/*.jpg

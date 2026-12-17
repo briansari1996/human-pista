@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Edades · Human</title>
+<style>body{margin:0;background:#1d2230;color:#eee;font:14px system-ui,sans-serif;overflow:hidden}#ui{position:fixed;left:8px;top:8px;z-index:2;display:flex;gap:6px}select,button{font:14px system-ui;padding:6px 8px;border-radius:6px;border:1px solid #556;background:#2b3245;color:#eee}#log{position:fixed;left:8px;bottom:8px;white-space:pre;font:12px monospace;color:#bfe}</style>
+</head><body>
+<div id="ui"><select id="clip"></select><select id="lclip"></select></div><div id="log"></div>
+<script src="lib/three.min.js"></script><script>self.HM_EMB = {};</script>
+<script src="lib/glb.js"></script><script src="lib/retarget.js"></script><script src="lib/edades.js"></script>
+<script>
+{
+  const log = s => { document.getElementById('log').textContent += s + '\n'; };
+  const R = new THREE.WebGLRenderer({ antialias: true }); R.setSize(innerWidth, innerHeight); R.outputEncoding = THREE.sRGBEncoding; document.body.appendChild(R.domElement);
+  const S = new THREE.Scene(); S.background = new THREE.Color(0x1d2230);
+  const C = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 100); C.position.set(0, 1.1, 8.5); C.lookAt(0, 0.85, 0);
+  S.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.1)); const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(3, 5, 4); S.add(sun); S.add(new THREE.GridHelper(12, 24, 0x556677, 0x334455));
+  const get = u => fetch(encodeURI(u)).then(r => r.arrayBuffer());
+  const mixers = [];
+  (async () => {
+    try {
+      const [bN, b1, b2, bL] = await Promise.all(['nino-oficial.glb', 'descargas/ual1/contenido/Animation Library[Standard]/Godot/AnimationLibrary_Godot_Standard.glb', 'descargas/ual2/contenido/Universal Animation Library 2 [Standard]/Unreal-Godot/UAL2_Standard.glb', 'descargas/lobo2021/lobo2021.glb'].map(get));
+      const ual1 = await HM_GLB.rigParse(b1), ual2 = await HM_GLB.rigParse(b2);
+      const NINOH = 1.35, ALTO = { nino: 1.35, joven: 1.58, adulto: 1.78 };
+      const kids = [];
+      for (const [i, edad] of ['nino', 'joven', 'adulto'].entries()) {
+        const n = await HM_GLB.rigParse(bN.slice(0));
+        S.add(n.root); HM_EDADES.apply(n.root, HM_EDADES.NINO[edad]); HM_EDADES.fit(n.root, HM_EDADES.ALTO[edad]); n.root.position.x = -2.6 + i * 1.05;
+        const m = new THREE.AnimationMixer(n.root); mixers.push(m);
+        kids.push({ n, m, edad, RT1: HM_RETARGET.make(ual1, n), RT2: HM_RETARGET.make(ual2, n) });
+      }
+      const wolves = [];
+      for (const [i, edad] of ['cachorro', 'joven', 'adulto'].entries()) {
+        const L = await HM_GLB.rigParse(bL.sline ? bL : bL.slice(0));
+        for (const s of L.skinned) s.bind(s.skeleton, new THREE.Matrix4());
+        HM_EDADES.apply(L.root, HM_EDADES.LOBO[edad]);
+        S.add(L.root); HM_EDADES.fit(L.root, HM_EDADES.ALTO[['cachorro', 'lobojoven', 'loboadulto'][i]]); L.root.position.x = 0.8 + i * 1.05; L.root.rotation.y = -0.5;
+        const m = new THREE.AnimationMixer(L.root); mixers.push(m); wolves.push({ L, m });
+      }
+      const lista = ual1.clips.map(c => ['1', c]).concat(ual2.clips.map(c => ['2', c]));
+      const sel = document.getElementById('clip'), lsel = document.getElementById('lclip');
+      sel.innerHTML = lista.map(([f, c], i) => '<option value="' + i + '">' + f + ' · ' + c.name + '</option>').join('');
+      lsel.innerHTML = wolves[0].L.clips.filter(c => !c.name.includes('|')).map(c => '<option>' + c.name + '</option>').join('');
+      const usar = i => { const [f, c] = lista[i]; for (const K of kids) { K.m.stopAllAction(); K.m.clipAction((f === '1' ? K.RT1 : K.RT2).bake(c, 30)).play(); } };
+      const lobo = nm => { for (const W of wolves) { W.m.stopAllAction(); W.m.clipAction(W.L.clips.find(c => c.name === nm)).play(); } };
+      sel.onchange = () => usar(+sel.value); lsel.onchange = () => lobo(lsel.value);
+      const ini = Math.max(0, lista.findIndex(([f, c]) => c.name === 'Idle_Loop')); sel.value = String(ini); usar(ini); lsel.value = 'Idle'; lobo('Idle');
+      self.T = { kids, wolves, usar, lobo, lista };
+      log('listo');
+    } catch (e) { log('ERROR ' + e.stack); }
+  })();
+  let last = performance.now();
+  const loop = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; for (const m of mixers) m.update(dt); R.render(S, C); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
+</script></body></html>

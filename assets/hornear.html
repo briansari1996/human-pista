@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Hornear animaciones · Human</title></head><body style="background:#111;color:#bfe;font:13px monospace;white-space:pre" id="b">
+<script src="lib/three.min.js"></script><script>self.HM_EMB = {};</script>
+<script src="lib/glb.js"></script><script src="lib/retarget.js"></script>
+<script>
+/* Hornea las animaciones elegidas de las bibliotecas UAL en el esqueleto del niño y las guarda compactas
+   (cuaterniones en Int16) en salida/nino-anims.json. Formato: { v, fps, bones:[nombres], clips:{ nombre:{ d, n, q:base64 } } }
+   q = n cuadros × bones × 4 valores Int16 (valor/32767). Solo giros: la cadera la ubica el juego. */
+{
+  const log = s => { document.getElementById('b').textContent += s + '\n'; };
+  const LISTA = { idle: [1, 'Idle_Loop'], walk: [1, 'Walk_Loop'], jog: [1, 'Jog_Fwd_Loop'], sprint: [1, 'Sprint_Loop'], jumpStart: [1, 'Jump_Start'], jumpLoop: [1, 'Jump_Loop'], jumpLand: [1, 'Jump_Land'],
+    roll: [1, 'Roll'], crouch: [1, 'Crouch_Idle_Loop'], crouchWalk: [1, 'Crouch_Fwd_Loop'], swim: [1, 'Swim_Fwd_Loop'], swimIdle: [1, 'Swim_Idle_Loop'], sit: [1, 'Sitting_Idle_Loop'],
+    jab: [1, 'Punch_Jab'], cross: [1, 'Punch_Cross'], hook: [2, 'Melee_Hook'], hit: [1, 'Hit_Chest'], spellIdle: [1, 'Spell_Simple_Idle_Loop'], spellShoot: [1, 'Spell_Simple_Shoot'],
+    slide: [2, 'Slide_Loop'], ninjaStart: [2, 'NinjaJump_Start'], ninjaLoop: [2, 'NinjaJump_Idle_Loop'], ninjaLand: [2, 'NinjaJump_Land'], push: [1, 'Push_Loop'], interact: [1, 'Interact'],
+    pickup: [1, 'PickUp_Table'], death: [1, 'Death01'], knock: [2, 'Hit_Knockback'], armsFolded: [2, 'Idle_FoldArms_Loop'], yes: [2, 'Yes'], throwIt: [2, 'OverhandThrow'], climbUp: [2, 'ClimbUp_1m_RM'], kneel: [1, 'Fixing_Kneeling'] };
+  const get = u => fetch(encodeURI(u)).then(r => r.arrayBuffer());
+  (async () => {
+    try {
+      const [bN, b1, b2] = await Promise.all(['nino-oficial.glb', 'descargas/ual1/contenido/Animation Library[Standard]/Godot/AnimationLibrary_Godot_Standard.glb', 'descargas/ual2/contenido/Universal Animation Library 2 [Standard]/Unreal-Godot/UAL2_Standard.glb'].map(get));
+      const nino = await HM_GLB.rigParse(bN), U = { 1: await HM_GLB.rigParse(b1), 2: await HM_GLB.rigParse(b2) };
+      const RT = { 1: HM_RETARGET.make(U[1], nino, { move: false }), 2: HM_RETARGET.make(U[2], nino, { move: false }) };
+      const bones = RT[1].pairs.map(p => p.t.name); const FPS = 30;
+      const out = { v: 1, fps: FPS, fuente: 'Quaternius Universal Animation Library 1 y 2 (CC0)', bones, clips: {} };
+      for (const [k, [f, nm]] of Object.entries(LISTA)) {
+        const src = U[f].clips.find(c => c.name === nm); if (!src) { log('falta ' + nm); continue; }
+        const c = RT[f].bake(src, FPS); const n = c.tracks[0].times.length;
+        const I = new Int16Array(n * bones.length * 4);
+        c.tracks.forEach(tr => { const j = bones.indexOf(tr.name.replace(/\.quaternion$/, '')); if (j < 0) return; for (let i = 0; i < n; i++) for (let a = 0; a < 4; a++) I[(i * bones.length + j) * 4 + a] = Math.round(tr.values[i * 4 + a] * 32767); });
+        let s = ''; const u8 = new Uint8Array(I.buffer); for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+        out.clips[k] = { d: +c.duration.toFixed(3), n, q: btoa(s), de: nm };
+        log(k + ' ← ' + nm + ' ' + n + ' cuadros');
+      }
+      const txt = JSON.stringify(out);
+      const r = await fetch('salida/nino-anims.json', { method: 'PUT', body: txt });
+      log('guardado ' + (txt.length / 1024 | 0) + ' KB → ' + r.status);
+      self.LISTO = true;
+    } catch (e) { log('ERROR ' + e.stack); }
+  })();
+}
+</script></body></html>
