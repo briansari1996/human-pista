@@ -11,6 +11,6 @@ $py = "C:\Users\sari\AppData\Local\Programs\Python\Python313\python.exe"
 if ($LASTEXITCODE -ne 0) { throw "Falló el armado" }
 $ver = (Get-Content versiones.json -Raw | ConvertFrom-Json).actual
 git add -A
-git commit -m "Versión $ver - $Nota"
+git commit -m "Version $ver - $Nota"
 git push
-Write-Host "Versión $ver subida. El celular la ofrecerá al abrir la app (o en unos minutos)."
+Write-Host "Version $ver subida. El celular la ofrecera al abrir la app (o en unos minutos)."
