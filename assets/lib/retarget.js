@@ -12,6 +12,8 @@ self.HM_RETARGET = (() => {
     unreal: Object.assign({ hips: 'pelvis', spine: 'spine_01', spine1: 'spine_02', spine2: 'spine_03', neck: 'neck_01', head: 'head' },
       ...SIDE('l', 'r').map(([s]) => ({ [`${s === 'l' ? 'left' : 'right'}shoulder`]: `clavicle_${s}`, [`${s === 'l' ? 'left' : 'right'}arm`]: `upperarm_${s}`, [`${s === 'l' ? 'left' : 'right'}forearm`]: `lowerarm_${s}`, [`${s === 'l' ? 'left' : 'right'}hand`]: `hand_${s}`, [`${s === 'l' ? 'left' : 'right'}upleg`]: `thigh_${s}`, [`${s === 'l' ? 'left' : 'right'}leg`]: `calf_${s}`, [`${s === 'l' ? 'left' : 'right'}foot`]: `foot_${s}`, [`${s === 'l' ? 'left' : 'right'}toebase`]: `ball_${s}` })))
   };
+  // destino con nombres estilo Unreal (Quaternius Universal Base Characters): pelvis → hips, thigh_l → leftupleg, …
+  const TOMIX = Object.fromEntries(Object.entries(MAPS.unreal).map(([m, u]) => [u, m]));
   function bonesOf(root) { const m = new Map(); root.traverse(o => { if (o.isBone) m.set(norm(o.name), o); }); return m; }
   function family(srcBones) { return srcBones.has('pelvis') ? 'unreal' : 'rigify'; }
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3();
@@ -23,7 +25,7 @@ self.HM_RETARGET = (() => {
     o = o || {};
     const SB = bonesOf(src.root), TB = bonesOf(tgt.root), fam = family(SB), MAP = MAPS[fam];
     const pairs = [];                                                          // en orden de jerarquía del destino
-    tgt.root.traverse(b => { if (!b.isBone) return; const k = norm(b.name), s = MAP[k] && SB.get(MAP[k]); if (s) pairs.push({ t: b, s, k }); });
+    tgt.root.traverse(b => { if (!b.isBone) return; let k = norm(b.name); if (!MAP[k] && TOMIX[k]) k = TOMIX[k]; const s = MAP[k] && SB.get(MAP[k]); if (s) pairs.push({ t: b, s, k }); });
     const srcMix = new THREE.AnimationMixer(src.root);
     // pose de referencia de la fuente: el clip en T-pose (A_TPose) en su primer cuadro
     const restClip = src.clips.find(c => c.name === (o.restClip || 'A_TPose'));

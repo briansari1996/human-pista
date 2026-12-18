@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><title>Hornear animaciones · Human</title></head><body style="background:#111;color:#bfe;font:13px monospace;white-space:pre" id="b">
 <script src="lib/three.min.js"></script><script>self.HM_EMB = {};</script>
-<script src="lib/glb.js"></script><script src="lib/retarget.js"></script>
+<script src="lib/glb.js"></script><script src="lib/retarget.js?v=2"></script>
 <script>
 /* Hornea las animaciones elegidas de las bibliotecas UAL en el esqueleto del niño y las guarda compactas
    (cuaterniones en Int16) en salida/nino-anims.json. Formato: { v, fps, bones:[nombres], clips:{ nombre:{ d, n, q:base64 } } }
@@ -16,7 +16,8 @@
   const get = u => fetch(encodeURI(u)).then(r => r.arrayBuffer());
   (async () => {
     try {
-      const [bN, b1, b2] = await Promise.all(['nino-oficial.glb', 'descargas/ual1/contenido/Animation Library[Standard]/Godot/AnimationLibrary_Godot_Standard.glb', 'descargas/ual2/contenido/Universal Animation Library 2 [Standard]/Unreal-Godot/UAL2_Standard.glb'].map(get));
+      const Q = new URLSearchParams(location.search), NINO = Q.get('nino') || 'nino-oficial.glb', OUT = Q.get('out') || 'nino-anims.json';   // ?nino=nino-ubc.glb&out=nino-anims.json
+      const [bN, b1, b2] = await Promise.all([NINO, 'descargas/ual1/contenido/Animation Library[Standard]/Godot/AnimationLibrary_Godot_Standard.glb', 'descargas/ual2/contenido/Universal Animation Library 2 [Standard]/Unreal-Godot/UAL2_Standard.glb'].map(get));
       const nino = await HM_GLB.rigParse(bN), U = { 1: await HM_GLB.rigParse(b1), 2: await HM_GLB.rigParse(b2) };
       const RT = { 1: HM_RETARGET.make(U[1], nino, { move: false }), 2: HM_RETARGET.make(U[2], nino, { move: false }) };
       const bones = RT[1].pairs.map(p => p.t.name); const FPS = 30;
@@ -31,7 +32,7 @@
         log(k + ' ← ' + nm + ' ' + n + ' cuadros');
       }
       const txt = JSON.stringify(out);
-      const r = await fetch('salida/nino-anims.json', { method: 'PUT', body: txt });
+      const r = await fetch('salida/' + OUT, { method: 'PUT', body: txt });
       log('guardado ' + (txt.length / 1024 | 0) + ' KB → ' + r.status);
       self.LISTO = true;
     } catch (e) { log('ERROR ' + e.stack); }
