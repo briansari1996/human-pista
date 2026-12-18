@@ -83,7 +83,7 @@ def main():
 
     if SALIDA.exists():
         for p in SALIDA.iterdir():
-            if p.name in ('CNAME',):
+            if p.name in ('CNAME', 'godot'):   # godot/: los APK del remake en Godot
                 continue
             shutil.rmtree(p) if p.is_dir() else p.unlink()
     SALIDA.mkdir(exist_ok=True)
