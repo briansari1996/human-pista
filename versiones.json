@@ -1,6 +1,11 @@
 {
-  "actual": "1.3.0",
+  "actual": "1.4.0",
   "historial": [
+    {
+      "version": "1.4.0",
+      "fecha": "2026-12-18 09:27",
+      "nota": "Taller de trucos: subir la pared, salto desde la pared y salto largo; fantasmas que aprenden y tu personaje repite al campeon"
+    },
     {
       "version": "1.3.0",
       "fecha": "2026-12-18 01:31",

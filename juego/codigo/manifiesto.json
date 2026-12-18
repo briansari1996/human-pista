@@ -346,6 +346,9 @@
       "archivo": "juego/66-ia.js"
     },
     {
+      "archivo": "juego/67-trucos.js"
+    },
+    {
       "archivo": "juego/34-fin.js"
     },
     {
@@ -697,6 +700,9 @@
     },
     {
       "archivo": "juego/66-ia.js"
+    },
+    {
+      "archivo": "juego/67-trucos.js"
     },
     {
       "archivo": "juego/34-fin.js"

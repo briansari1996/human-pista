@@ -290,7 +290,7 @@ if (self.HM_PISTA) (() => {
   { let down = null; const dom = renderer.domElement;
     dom.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY, performance.now()]; }, true);
     dom.addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 12 && performance.now() - down[2] < 450) { try { pick(e.clientX, e.clientY); } catch (er) {} } down = null; }, true); }
-  self.HM_IA = { L, C, Z, go, panel, build, pick };
+  self.HM_IA = { L, C, Z, go, panel, build, pick, NN, evolve };
   const prevF = self.HM_FRAME; self.HM_FRAME = (dt, now) => { if (prevF) prevF(dt, now); try { tick(Math.min(dt, 0.1)); } catch (e) { if (!Z.err) { Z.err = 1; console.error('IA', e); } } };
 })();
 } catch (e) { console.error('66-ia', e); }
