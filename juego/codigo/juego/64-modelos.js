@@ -190,7 +190,7 @@ const HM_MODELOS = (() => {
   try { const r0 = renderer.render.bind(renderer); renderer.render = function (s, c) {
       if (s === scene && CFG.nino3d && N.st && N.st.holder.visible) { try { HM_RIG.update(N.st, model); fitBoy(N.st); overlay(N.st); plantBoy(N.st); if (HM_RIG.follow) HM_RIG.follow(N.st); } catch (e) { X.err = 'dibujo: ' + e.message; } }
       const out = r0(s, c);
-      if (X.snap && s === scene) { const nm = X.snap; X.snap = null; try { renderer.domElement.toBlob(b => { fetch('http://127.0.0.1:8768/salida/' + nm, { method: 'POST', mode: 'no-cors', body: b }); X.snapOk = nm; }, 'image/jpeg', 0.8); } catch (e) { X.err = 'foto: ' + e.message; } }   // para probar: HM_MODELOS.X.snap = 'foto.jpg'
+      if (X.snap && s === scene) { const nm = X.snap; X.snap = null; try { if (X.near && N.st) { const cam = new THREE.PerspectiveCamera(35, renderer.domElement.width / renderer.domElement.height, 0.05, 50), p = new THREE.Vector3(); N.st.M.hips.getWorldPosition(p); cam.position.set(p.x + Math.sin(X.near) * 2.6, p.y + 0.3, p.z + Math.cos(X.near) * 2.6); cam.lookAt(p.x, p.y, p.z); r0(s, cam); } renderer.domElement.toBlob(b => { fetch('http://127.0.0.1:8768/salida/' + nm, { method: 'POST', mode: 'no-cors', body: b }); X.snapOk = nm; }, 'image/jpeg', 0.8); } catch (e) { X.err = 'foto: ' + e.message; } }   // para probar: HM_MODELOS.X.snap = 'foto.jpg'
       return out; }; } catch (e) { X.err = 'render: ' + e.message; }
 
   /* ================= LOBO ================= */

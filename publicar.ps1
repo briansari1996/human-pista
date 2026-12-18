@@ -13,4 +13,5 @@ $ver = (Get-Content versiones.json -Raw | ConvertFrom-Json).actual
 git add -A
 git commit -m "Version $ver - $Nota"
 git push
+if ($LASTEXITCODE -ne 0) { throw "Falló la subida a GitHub (git push). Vuelve a correr: git push" }
 Write-Host "Version $ver subida. El celular la ofrecera al abrir la app (o en unos minutos)."

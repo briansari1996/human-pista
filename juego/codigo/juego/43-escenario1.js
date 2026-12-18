@@ -7,7 +7,7 @@ try {   // Escenario 1 · el comienzo del mapa nuevo (28 nov 2026)
    · 🗺 → «🌳 Escenario 1». self.HM_ESC para pruebas. */
 if (self.HM_PISTA) (() => {
   const T = THREE, V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0);
-  const LY = 20, LZ = 260, EX = 300, EZ = LZ + 60, HALF = 40;   // 28 nov 2026 · la mitad: 80 × 80 m (antes 160 × 160)
+  const LY = 20, LZ = 260, EX = 300, EZ = LZ + 60, HALF = 28;   // 17 dic 2026 · mapa chico: 56 × 56 m (antes 80 × 80, y antes 160 × 160): el árbol, el claro y el arroyo
   const say = t => { try { flash(t, '#b8e39a'); } catch (e) {} };
   const inLab = () => !!(self.HM_LAB && HM_LAB.S && HM_LAB.S.on);
   const S = { built: false, here: false, shake: 0, hang: null };
