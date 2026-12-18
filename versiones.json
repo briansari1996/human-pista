@@ -1,6 +1,11 @@
 {
-  "actual": "1.5.0",
+  "actual": "1.5.1",
   "historial": [
+    {
+      "version": "1.5.1",
+      "fecha": "2026-12-18 15:24",
+      "nota": "Botones IA y taller de trucos: segunda columna junto a la del medio, ya no quedan tapados"
+    },
     {
       "version": "1.5.0",
       "fecha": "2026-12-18 11:38",
